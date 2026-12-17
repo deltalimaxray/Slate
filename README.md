@@ -1,5 +1,5 @@
-# Slate
-a simple Content Managed System-aware! (Educational 7-Bit ASCII Command Interface) [non-profit demo!]
+# Slate	
+a simple Content Managed System-aware! (Educational 7-Bit ASCII Command Interface) [non-profit demo!]	
 
 ================================================================================	
 SLATE - EDUCATIONAL 7-BIT ASCII COMMAND INTERFACE (NON-PROFIT DEMO)	
