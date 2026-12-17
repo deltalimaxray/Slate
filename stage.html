@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="US-ASCII">
+  <title>Slate - PNG/JPEG Composite &amp; MP4 Audio Trace</title>
+  <style>
+    body { margin: 0; background: #101418; color: #e0e6ed; font-family: monospace; }
+    .slate-stage {
+      position: relative; width: 640px; height: 360px;
+      margin: 20px auto; border: 2px solid #3a4a5a; overflow: hidden; background: #000;
+    }
+    /* Layer 1: Compressed JPEG Base Plate (Hex 0xA0) */
+    .layer-jpg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
+    /* Layer 2: Lossless PNG Transparency Mask (Hex 0xB8) */
+    .layer-png {
+      position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2;
+      animation: hudPulse 4s infinite alternate ease-in-out;
+    }
+    /* Layer 3: JS Audio Trace Vector Canvas */
+    .layer-trace { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
+    /* CSS Flashscript-Style Keyframe Motion */
+    @keyframes hudPulse {
+      0%   { transform: scale(1.00); opacity: 0.92; }
+      100% { transform: scale(1.01); opacity: 1.00; }
+    }
+    .controls { width: 640px; margin: 0 auto; display: flex; gap: 8px; align-items: center; }
+  </style>
+</head>
+<body>
+  <div class="slate-stage">
+    <img class="layer-jpg" src="DRV_C/base_plate.jpg" alt="JPEG Base">
+    <img class="layer-png" src="DRV_C/overlay_mask.png" alt="PNG Alpha Guide">
+    <canvas class="layer-trace" id="trace-canvas" width="640" height="360"></canvas>
+  </div>
+
+  <div class="controls">
+    <video id="mp4-carrier" src="DRV_A/frag_00.m4v" controls width="420" height="40"></video>
+    <span id="trace-status">[STAGE] Ready</span>
+  </div>
+
+  <script>
+    const mediaEl = document.getElementById("mp4-carrier");
+    const canvas = document.getElementById("trace-canvas");
+    const ctx = canvas.getContext("2d");
+    let audioCtx, analyser, dataArr, running = false;
+
+    function initTrace() {
+      if (running) return;
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const src = audioCtx.createMediaElementSource(mediaEl);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 64;
+      dataArr = new Uint8Array(analyser.frequencyBinCount);
+      src.connect(analyser);
+      analyser.connect(audioCtx.destination);
+      running = true;
+      drawTrace();
+    }
+
+    function drawTrace() {
+      requestAnimationFrame(drawTrace);
+      analyser.getByteFrequencyData(dataArr);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Draw trace line driven by MP4 audio carrier
+      ctx.strokeStyle = "#00ff88";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      const step = canvas.width / dataArr.length;
+      for (let i = 0; i < dataArr.length; i++) {
+        const y = canvas.height - (dataArr[i] / 255) * 90 - 20;
+        if (i === 0) ctx.moveTo(0, y);
+        else ctx.lineTo(i * step, y);
+      }
+      ctx.stroke();
+    }
+
+    mediaEl.addEventListener("play", initTrace);
+  </script>
+</body>
+</html>
