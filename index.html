@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="US-ASCII">
+  <title>Slate - Toroid Fragment Wrapper (DRV_G)</title>
+  <style>
+    body { margin: 0; background: #111; color: #eee; font-family: monospace; }
+    .toroid-wrap { max-width: 800px; margin: 16px auto; border: 2px solid #444; }
+    .eyes-up-hud { background: #1e2a38; padding: 8px 12px; border-bottom: 1px solid #555; }
+    video { width: 100%; display: block; background: #000; }
+    video::cue { background: rgba(0, 0, 0, 0.75); color: #00ff66; font-size: 16px; }
+    .hidden-payload { display: none; }
+  </style>
+</head>
+<body>
+  <div class="toroid-wrap">
+    <!-- Eyes-Up Status Header (Hex 0x10 Root) -->
+    <div class="eyes-up-hud" id="hud-line">
+      [DRV_G: 0x10 TOROID] Ready | Active Fragment: 0
+    </div>
+
+    <!-- M4V/M4A Wrapper Viewport with Top-Aligned Closed Captions -->
+    <video id="slate-player" controls preload="metadata">
+      <source id="frag-src" src="DRV_A/frag_00.m4v" type="video/mp4">
+      <track id="cc-track" kind="captions" srclang="en" label="Eyes-Up Text" default>
+    </video>
+
+    <!-- Hidden HTML Content Elements Mapped to Fragment Slots -->
+    <div id="toroid-ring" class="hidden-payload">
+      <div data-slot="0" data-src="DRV_A/frag_00.m4v" data-cue="00:00.000 --> 00:05.000 line:12%&#10;[PKT 00] Fragment 00: Drive A Initialized"></div>
+      <div data-slot="1" data-src="DRV_A/frag_01.m4v" data-cue="00:00.000 --> 00:05.000 line:12%&#10;[PKT 01] Fragment 01: Audio/Visual Sync Active"></div>
+      <div data-slot="2" data-src="DRV_A/frag_02.m4v" data-cue="00:00.000 --> 00:05.000 line:12%&#10;[PKT 02] Fragment 02: Toroid Loop Complete"></div>
+    </div>
+  </div>
+
+  <script>
+    const slots = document.querySelectorAll("#toroid-ring > div");
+    const player = document.getElementById("slate-player");
+    const hud = document.getElementById("hud-line");
+    let ringIndex = 0;
+
+    function loadToroidSlot(idx) {
+      // Wrap index around total slots (Toroid ring modulo)
+      ringIndex = (idx + slots.length) % slots.length;
+      const node = slots[ringIndex];
+      const vttText = "WEBVTT\n\n" + node.getAttribute("data-cue");
+      const vttBlob = new Blob([vttText], { type: "text/vtt" });
+
+      document.getElementById("frag-src").src = node.getAttribute("data-src");
+      document.getElementById("cc-track").src = URL.createObjectURL(vttBlob);
+      hud.textContent = "[DRV_G: 0x10 TOROID] Slot " + ringIndex + " -> " + node.getAttribute("data-src");
+      player.load();
+    }
+
+    // Automatically advance around the toroid ring when a fragment finishes
+    player.addEventListener("ended", function() {
+      loadToroidSlot(ringIndex + 1);
+      player.play();
+    });
+
+    loadToroidSlot(0);
+  </script>
+</body>
+</html>
