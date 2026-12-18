@@ -19,15 +19,23 @@
     .preview { border: 1px solid #30363d; background: #0d1117; padding: 8px; text-align: center; }
     .preview img { max-width: 100%; max-height: 220px; display: block; margin: 0 auto 8px; }
     .editor {
-      display: flex; height: 340px; border: 1px solid #30363d; background: #0d1117; overflow: hidden;
+      position: relative; display: flex; height: 340px;
+      border: 1px solid #30363d; background: #0d1117; overflow: hidden;
     }
     .gutter {
       margin: 0; padding: 8px 6px; background: #161b22; color: #8b949e;
       border-right: 1px solid #30363d; text-align: right; user-select: none;
-      font: 11px/1.45 monospace; overflow: hidden; min-width: 46px;
+      font: 11px/1.45 monospace; overflow: hidden; width: 46px; box-sizing: border-box;
     }
+    .backdrop {
+      position: absolute; top: 0; left: 46px; right: 0; bottom: 0;
+      margin: 0; padding: 8px; font: 11px/1.45 monospace;
+      color: #3fb950; white-space: pre; overflow: hidden; pointer-events: none;
+    }
+    .backdrop .cmt { color: #ffd700; }
     textarea {
-      flex: 1; border: none; outline: none; background: #0d1117; color: #3fb950;
+      position: relative; flex: 1; border: none; outline: none;
+      background: transparent; color: transparent; caret-color: #ffffff;
       font: 11px/1.45 monospace; padding: 8px; resize: none; white-space: pre; overflow: auto;
     }
   </style>
@@ -51,6 +59,7 @@
     </div>
     <div class="editor">
       <pre class="gutter" id="gutter">0001</pre>
+      <pre class="backdrop" id="backdrop"></pre>
       <textarea id="out" spellcheck="false" placeholder="Load an image, then type comments at the end of any line..."></textarea>
     </div>
   </div>
@@ -72,6 +81,16 @@
     gutterEl.textContent = nums.join("\n");
     document.getElementById("info").textContent =
       "Lines: " + lineCount + " | Editable 7-Bit Overlay";
+    const backEl = document.getElementById("backdrop");
+
+// Inside updateGutter(), right after updating gutterEl:
+backEl.innerHTML = text
+  .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+  .replace(/(&lt;-.*)/g, '<span class="cmt">$1</span>');
+
+// Inside outEl scroll listener:
+backEl.scrollTop = outEl.scrollTop;
+backEl.scrollLeft = outEl.scrollLeft;
   }
 
   function resetStream() {
