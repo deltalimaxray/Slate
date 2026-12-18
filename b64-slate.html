@@ -152,13 +152,50 @@
     return out;
   }
 
-  function downloadCommentTxt() {
-    if (!outEl.value) return;
+    let verCount = 1;
+  let pendingComments = null;
 
-    // 1-line indented header logging source filename and generator URL
-    const header = toAscii7("  # FILE: " + origName + " | URL: " + window.location.href);
+  function padVer(n) {
+    return "v" + String(n).padStart(3, "0");
+  }
 
-    // Preserve exact line count: blank line if no comment, comment-only if '<-' present
+  function applyCommentsToBase(cmtLines) {
+    const baseLines = rawDataUri.replace(/(\/+|\++)/g, "$1\n").split("\n");
+    const currentLines = outEl.value ? outEl.value.split("\n") : baseLines;
+
+    const merged = baseLines.map(function(bLine, idx) {
+      // Preserve any existing comment already on this line
+      const curFull = currentLines[idx] || "";
+      const curPos = curFull.indexOf("<-");
+      const existingNote = (curPos !== -1) ? curFull.slice(curPos).trim() : "";
+
+      // Incoming note from loaded file (-1 header already sliced)
+      const incomingNote = (cmtLines[idx] || "").trim();
+
+      if (existingNote && incomingNote && existingNote !== incomingNote) {
+        // Fork both comments on the same line so prior missed points stay visible
+        return bLine + " " + existingNote + " || " + incomingNote;
+      }
+      const finalNote = existingNote || incomingNote;
+      return finalNote ? (bLine + " " + finalNote) : bLine;
+    });
+
+    outEl.value = merged.join("\n");
+    updateGutter();
+  }
+
+  function smartCommentAction() {
+    if (!outEl.value) {
+      // Nothing on screen yet: trigger file picker so user can load comment first
+      document.getElementById("cmt-in").click();
+      return;
+    }
+
+    const vTag = padVer(verCount);
+    const header = toAscii7(
+      "  # VER: " + vTag + " | FILE: " + origName + " | URL: " + window.location.href
+    );
+
     const lines = outEl.value.split("\n");
     const sparseComments = lines.map(function(line) {
       const cmtPos = line.indexOf("<-");
@@ -169,31 +206,35 @@
     const blob = new Blob([payload], { type: "text/plain;charset=us-ascii" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "comment.txt";
+    a.download = "comment_" + vTag + ".txt";
     a.click();
+
+    verCount++;
+    document.getElementById("smart-btn").textContent = "2. Export Version (" + padVer(verCount) + ")";
+    document.getElementById("info").textContent = "Saved comment_" + vTag + ".txt (Non-destructive)";
   }
-    document.getElementById("cmt-in").addEventListener("change", function(e) {
+
+  document.getElementById("cmt-in").addEventListener("change", function(e) {
     const file = e.target.files[0];
-    if (!file || !rawDataUri) return;
+    if (!file) return;
 
     const reader = new FileReader();
     reader.onload = function(ev) {
-      // Regenerate clean Base64 lines from the untouched image
-      const baseLines = rawDataUri.replace(/(\/+|\++)/g, "$1\n").split("\n");
-      const rawCmtLines = ev.target.result.split(/\r?\n/);
+      // Skip 1-line indented header (-1 line offset)
+      const cmtLines = ev.target.result.split(/\r?\n/).slice(1);
 
-      // Offset by -1 line to skip the 1-line indented header at index 0
-      const cmtLines = rawCmtLines.slice(1);
-
-      const merged = baseLines.map(function(bLine, idx) {
-        const note = (cmtLines[idx] || "").trim();
-        return note ? (bLine + " " + note) : bLine;
-      });
-
-      outEl.value = merged.join("\n");
-      updateGutter();
-      document.getElementById("info").textContent =
-        "Merged comment.txt (-1 header offset) onto " + origName;
+      if (!rawDataUri) {
+        // Comment loaded FIRST before image: hold in buffer until image loads
+        pendingComments = cmtLines;
+        document.getElementById("info").textContent =
+          "Loaded " + file.name + " first. Now load image to overlay.";
+      } else {
+        // Image already present: fork/merge onto existing lines
+        applyCommentsToBase(cmtLines);
+        document.getElementById("info").textContent =
+          "Forked " + file.name + " (-1 offset) onto " + origName;
+      }
+      e.target.value = ""; // Allow reloading same file again if needed
     };
     reader.readAsText(file, "US-ASCII");
   });
