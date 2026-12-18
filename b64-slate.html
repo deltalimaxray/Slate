@@ -30,14 +30,15 @@
     .backdrop {
       position: absolute; top: 0; left: 46px; width: calc(100% - 46px); height: 100%;
       margin: 0; padding: 8px; box-sizing: border-box; font: 11px/1.45 monospace;
-      color: #3fb950; white-space: pre; overflow: hidden; pointer-events: none;
+      color: #3fb950; white-space: pre; overflow: hidden; pointer-events: none; z-index: 1;
     }
     .backdrop .cmt { color: #ffd700; }
     textarea {
-      position: relative; flex: 1; border: none; outline: none;
+      position: relative; z-index: 2; flex: 1; border: none; outline: none;
       background: transparent; color: transparent; caret-color: #ffffff;
       font: 11px/1.45 monospace; padding: 8px; resize: none; white-space: pre; overflow: auto;
     }
+
   </style>
 </head>
 <body>
