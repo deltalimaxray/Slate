@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="US-ASCII" />
+  <title>Slate Gate - 7-Bit ASCII &amp; Parity Tool</title>
+  <style type="text/css">
+    body { margin: 0; background: #0d1117; color: #c9d1d9; font: 12px monospace; padding: 16px; }
+    .wrap { max-width: 820px; margin: 0 auto; border: 1px solid #30363d; background: #161b22; padding: 14px; }
+    h1 { margin: 0 0 8px; font-size: 15px; color: #58a6ff; }
+    .bar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+    button, label.btn {
+      background: #21262d; color: #c9d1d9; border: 1px solid #30363d;
+      padding: 6px 12px; cursor: pointer; display: inline-block;
+    }
+    button:hover, label.btn:hover { border-color: #58a6ff; }
+    input[type="file"] { display: none; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; background: #0d1117; }
+    th, td { border: 1px solid #30363d; padding: 5px 8px; text-align: left; }
+    th { background: #21262d; color: #58a6ff; }
+    .ok { color: #3fb950; }
+    .err { color: #f85149; }
+    pre { background: #0d1117; border: 1px solid #30363d; padding: 8px; overflow: auto; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>[SLATE GATE] Pure HTML/JS Rename7 + Class Parity Builder (Zero Server)</h1>
+  <div class="bar">
+    <label class="btn">Pick Folder<input id="dir" type="file" webkitdirectory multiple /></label>
+    <button onclick="downloadParity()">Export 7-Bit Parity .DAT</button>
+    <span id="stat">Status: Waiting for folder...</span>
+  </div>
+
+  <table>
+    <thead>
+      <tr><th>File</th><th>Rename7 Safe</th><th>Class</th><th>Bytes</th><th>Max Byte</th><th>CRC32</th><th>Gate</th></tr>
+    </thead>
+    <tbody id="rows">
+      <tr><td colspan="7">Select a local folder to run 7-bit ASCII check and parity hash.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Generated Class Parity Table (Text / Media / Data)</h3>
+  <pre id="parity-out">No parity table built yet.</pre>
+</div>
+
+<script type="application/javascript"><![CDATA[
+  let lastReport = "";
+
+  // Standard IEEE 802.3 CRC32 table (pure 7-bit ASCII JS)
+  const CRC_TAB = (function() {
+    const t = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[i] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function crc32(bytes) {
+    let crc = 0xFFFFFFFF;
+    for (let i = 0; i < bytes.length; i++) {
+      crc = CRC_TAB[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+    }
+    return ((crc ^ 0xFFFFFFFF) >>> 0).toString(16).toUpperCase().padStart(8, "0");
+  }
+
+  // Rename7 filename encoder (converts >127 chars to %XXXX)
+  function toRename7(name) {
+    let out = "";
+    for (let i = 0; i < name.length; i++) {
+      const code = name.charCodeAt(i);
+      out += (code > 127) ? "%" + code.toString(16).toUpperCase().padStart(4, "0") : name[i];
+    }
+    return out;
+  }
+
+  function classify(name) {
+    const ext = name.split(".").pop().toLowerCase();
+    if (["html", "xhtml", "htm", "css", "js", "txt", "mrc", "md"].indexOf(ext) !== -1) return "TEXT";
+    if (["m4v", "m4a", "mp4", "png", "jpg", "jpeg", "wav"].indexOf(ext) !== -1) return "MEDIA";
+    return "DATA";
+  }
+
+  document.getElementById("dir").addEventListener("change", async function(ev) {
+    const files = Array.from(ev.target.files);
+    const tbody = document.getElementById("rows");
+    tbody.innerHTML = "";
+    let errors = 0;
+    const buckets = { TEXT: [], MEDIA: [], DATA: [] };
+
+    for (const f of files) {
+      const buf = new Uint8Array(await f.arrayBuffer());
+      let maxByte = 0;
+      for (let i = 0; i < buf.length; i++) {
+        if (buf[i] > maxByte) maxByte = buf[i];
+      }
+
+      const r7 = toRename7(f.name);
+      const cls = classify(f.name);
+      const sum = crc32(buf);
+      const nameOk = (r7 === f.name);
+      const byteOk = (cls !== "TEXT") || (maxByte <= 127);
+      const pass = nameOk && byteOk;
+      if (!pass) errors++;
+
+      buckets[cls].push(cls + "|" + r7 + "|" + buf.length + "|" + sum);
+
+      const tr = document.createElement("tr");
+      tr.innerHTML =
+        "<td>" + f.name + "</td>" +
+        "<td>" + r7 + "</td>" +
+        "<td>" + cls + "</td>" +
+        "<td>" + buf.length + "</td>" +
+        "<td>" + maxByte + "</td>" +
+        "<td>" + sum + "</td>" +
+        "<td class='" + (pass ? "ok" : "err") + "'>" + (pass ? "PASS" : "ERR") + "</td>";
+      tbody.appendChild(tr);
+    }
+
+    document.getElementById("stat").textContent =
+      "Files: " + files.length + " | Errors: " + errors + (errors === 0 ? " (GATE OPEN)" : " (FIX ERRORS)");
+
+    if (errors === 0) {
+      lastReport = [
+        "# SLATE PARITY TABLE (7-BIT ASCII)",
+        "# FORMAT: CLASS|FILENAME|BYTES|CRC32",
+        ...buckets.TEXT,
+        ...buckets.MEDIA,
+        ...buckets.DATA
+      ].join("\n");
+      document.getElementById("parity-out").textContent = lastReport;
+    } else {
+      lastReport = "";
+      document.getElementById("parity-out").textContent =
+        "GATE LOCKED: Fix " + errors + " non-ASCII filename or >127 byte text file first.";
+    }
+  });
+
+  function downloadParity() {
+    if (!lastReport) return;
+    const blob = new Blob([lastReport], { type: "text/plain;charset=us-ascii" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "SLATE_PARITY.DAT";
+    a.click();
+  }
+</script>
+</body>
+</html>
