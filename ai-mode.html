@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="US-ASCII" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Slate - AI Mode Interface</title>
+  <style type="text/css">
+    :root {
+      --bg: #ffffff;
+      --surface: #f0f4f9;
+      --surface-hover: #e2e7ed;
+      --text: #1f1f1f;
+      --sub: #5f6368;
+      --border: #dfe1e5;
+      --accent: #1a73e8;
+    }
+    [data-theme="dark"] {
+      --bg: #131314;
+      --surface: #1e1f20;
+      --surface-hover: #2a2b2e;
+      --text: #e3e3e3;
+      --sub: #9aa0a6;
+      --border: #333537;
+      --accent: #8ab4f8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      display: flex; flex-direction: column; min-height: 100vh;
+    }
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 14px 24px; font-size: 13px; color: var(--sub);
+    }
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--surface); padding: 4px 12px; border-radius: 999px;
+      font-weight: 600; color: var(--text);
+    }
+    .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: linear-gradient(135deg, #4285f4, #9b72cb, #d96570);
+    }
+    .btn-ghost {
+      background: transparent; border: 1px solid var(--border); color: var(--text);
+      padding: 6px 12px; border-radius: 999px; cursor: pointer; font-size: 12px;
+    }
+    main {
+      flex: 1; width: 100%; max-width: 760px; margin: 0 auto;
+      padding: 32px 20px 120px; display: flex; flex-direction: column;
+    }
+    .hero { text-align: center; margin: 40px 0 28px; }
+    .hero h1 {
+      font-size: 32px; font-weight: 500; margin: 0 0 8px;
+      background: linear-gradient(90deg, #4285f4, #9b72cb, #d96570);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .hero p { margin: 0; color: var(--sub); font-size: 14px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 24px; }
+    .chip {
+      background: var(--surface); border: none; color: var(--text);
+      padding: 8px 14px; border-radius: 16px; cursor: pointer; font-size: 13px;
+    }
+    .chip:hover { background: var(--surface-hover); }
+    .stream { display: flex; flex-direction: column; gap: 16px; }
+    .msg-user {
+      align-self: flex-end; background: var(--surface); padding: 10px 16px;
+      border-radius: 18px 18px 4px 18px; max-width: 80%; font-size: 14px;
+    }
+    .msg-ai {
+      align-self: flex-start; line-height: 1.55; font-size: 14px;
+      border-left: 3px solid #4285f4; padding-left: 14px; max-width: 92%;
+    }
+    .msg-ai code {
+      background: var(--surface); padding: 2px 6px; border-radius: 4px; font-family: monospace;
+    }
+    .dock {
+      position: fixed; bottom: 0; left: 0; right: 0; background: var(--bg);
+      padding: 12px 20px 20px;
+    }
+    .pill {
+      max-width: 760px; margin: 0 auto; display: flex; align-items: center; gap: 8px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 999px; padding: 8px 14px 8px 20px;
+    }
+    .pill:focus-within {
+      border-color: #4285f4; box-shadow: 0 0 0 2px rgba(66, 133, 244, 0.25);
+    }
+    .pill input {
+      flex: 1; background: transparent; border: none; outline: none;
+      color: var(--text); font-size: 14px;
+    }
+    .send {
+      background: var(--accent); color: #fff; border: none; border-radius: 999px;
+      padding: 7px 16px; font-weight: 600; cursor: pointer; font-size: 13px;
+    }
+  </style>
+</head>
+<body data-theme="dark">
+  <header>
+    <div class="badge"><span class="dot"></span> Slate AI Mode (7-Bit ASCII)</div>
+    <button class="btn-ghost" onclick="toggleTheme()">Toggle Theme</button>
+  </header>
+
+  <main>
+    <div class="hero" id="hero">
+      <h1>Slate AI Mode</h1>
+      <p>Clean client-side interface for Slate packets, IRC Fiber, and local bridge tests.</p>
+    </div>
+
+    <div class="chips" id="chips">
+      <button class="chip" onclick="ask('00')">Packet 00 (Vid)</button>
+      <button class="chip" onclick="ask('01')">Packet 01 (Aud)</button>
+      <button class="chip" onclick="ask('02')">Packet 02 (PNG)</button>
+      <button class="chip" onclick="ask('irc')">IRC Fiber Check</button>
+    </div>
+
+    <div class="stream" id="stream"></div>
+  </main>
+
+  <div class="dock">
+    <form class="pill" onsubmit="event.preventDefault(); sendInput();">
+      <input id="q" type="text" maxlength="200" placeholder="Ask Slate or enter packet key (00-06)..." autocomplete="off" />
+      <button class="send" type="submit">Run</button>
+    </form>
+  </div>
+
+  <script type="application/javascript"><![CDATA[
+    const PACKETS = {
+      "00": "Slot 00 | Vol A | v00.m4v (Video Tier 1 Active)",
+      "01": "Slot 01 | Vol B | a00.m4a (Audio Tier 2 Active)",
+      "02": "Slot 02 | Vol C | m00.png (PNG Alpha Mask Ready)",
+      "03": "Slot 03 | Vol C | p00.jpg (JPEG Base Plate Ready)",
+      "04": "Slot 04 | Vol D | s00.js  (Recursive Script Loop)",
+      "05": "Slot 05 | Vol E | c00.css (Style Grid Locked)",
+      "06": "Slot 06 | Vol F | h00.htm (Toroid Shell Root)"
+    };
+
+    function toggleTheme() {
+      const b = document.body;
+      b.setAttribute("data-theme", b.getAttribute("data-theme") === "dark" ? "light" : "dark");
+    }
+
+    function appendMsg(cls, html) {
+      const hero = document.getElementById("hero");
+      if (hero) hero.style.display = "none";
+      const div = document.createElement("div");
+      div.className = cls;
+      div.innerHTML = html;
+      document.getElementById("stream").appendChild(div);
+      window.scrollTo(0, document.body.scrollHeight);
+    }
+
+    function sendInput() {
+      const inp = document.getElementById("q");
+      const val = inp.value.trim();
+      if (!val) return;
+      inp.value = "";
+      ask(val);
+    }
+
+    async function ask(text) {
+      appendMsg("msg-user", text.replace(/</g, "&lt;"));
+      const key = text.toLowerCase();
+
+      if (PACKETS[key]) {
+        appendMsg("msg-ai", "<code>[SLATE]</code> " + PACKETS[key]);
+        return;
+      }
+      if (key === "irc") {
+        appendMsg("msg-ai", "<code>[BNC]</code> Target: <code>https://ircfiber.com:+7000</code> (TLS) | Line cap: 380 bytes.");
+        return;
+      }
+
+      // Optional local bridge hook (falls back cleanly if offline)
+      try {
+        const res = await fetch("http://127.0.0", {
+          method: "POST",
+          body: text.slice(0, 120)
+        });
+        const data = await res.json();
+        appendMsg("msg-ai", "<code>[BRIDGE]</code> " + (data.entry || "Synced to local bridge."));
+      } catch (e) {
+        appendMsg("msg-ai", "<code>[LOCAL]</code> Input bounded (" + text.length + " chars). Local bridge offline; running in standalone 7-bit mode.");
+      }
+    }
+  ]]></script>
+</body>
+</html>
