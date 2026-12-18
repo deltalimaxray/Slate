@@ -28,8 +28,8 @@
       font: 11px/1.45 monospace; overflow: hidden; width: 46px; box-sizing: border-box;
     }
     .backdrop {
-      position: absolute; top: 0; left: 46px; right: 0; bottom: 0;
-      margin: 0; padding: 8px; font: 11px/1.45 monospace;
+      position: absolute; top: 0; left: 46px; width: calc(100% - 46px); height: 100%;
+      margin: 0; padding: 8px; box-sizing: border-box; font: 11px/1.45 monospace;
       color: #3fb950; white-space: pre; overflow: hidden; pointer-events: none;
     }
     .backdrop .cmt { color: #ffd700; }
@@ -81,16 +81,36 @@
     gutterEl.textContent = nums.join("\n");
     document.getElementById("info").textContent =
       "Lines: " + lineCount + " | Editable 7-Bit Overlay";
-    const backEl = document.getElementById("backdrop");
+      const backEl = document.getElementById("backdrop");
 
-// Inside updateGutter(), right after updating gutterEl:
-backEl.innerHTML = text
-  .replace(/&/g, "&amp;").replace(/</g, "&lt;")
-  .replace(/(&lt;-.*)/g, '<span class="cmt">$1</span>');
+  function syncScroll() {
+    gutterEl.scrollTop = outEl.scrollTop;
+    backEl.scrollTop = outEl.scrollTop;
+    backEl.scrollLeft = outEl.scrollLeft;
+  }
 
-// Inside outEl scroll listener:
-backEl.scrollTop = outEl.scrollTop;
-backEl.scrollLeft = outEl.scrollLeft;
+  function updateGutter() {
+    const text = outEl.value;
+    const lineCount = text ? text.split("\n").length : 1;
+    const nums = [];
+    for (let i = 1; i <= lineCount; i++) {
+      nums.push(String(i).padStart(4, "0"));
+    }
+    gutterEl.textContent = nums.join("\n");
+
+    // Highlight '<-' plus any single character or text after it in #ffd700 gold
+    backEl.innerHTML = text
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/(&lt;-.*)/g, '<span class="cmt">$1</span>') + "\n ";
+
+    document.getElementById("info").textContent =
+      "Lines: " + lineCount + " | Editable 7-Bit Overlay";
+    syncScroll();
+  }
+
+  outEl.addEventListener("input", updateGutter);
+  outEl.addEventListener("scroll", syncScroll);
   }
 
   function resetStream() {
