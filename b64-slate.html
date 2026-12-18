@@ -142,22 +142,36 @@
     reader.readAsDataURL(file);
   });
 
+    function toAscii7(str) {
+    let out = "";
+    for (let i = 0; i < str.length; i++) {
+      const code = str.charCodeAt(i);
+      out += (code <= 127) ? str[i] : "?";
+    }
+    return out;
+  }
+
   function downloadCommentTxt() {
     if (!outEl.value) return;
-    // Enforce strict 7-bit ASCII (0-127) on exported comment file
-    let safeAscii = "";
-    const text = outEl.value;
-    for (let i = 0; i < text.length; i++) {
-      const code = text.charCodeAt(i);
-      safeAscii += (code <= 127) ? text[i] : "?";
-    }
-    const header = "# SLATE IMG_COMMENT | SOURCE: " + origName + "\n";
-    const blob = new Blob([header + safeAscii], { type: "text/plain;charset=us-ascii" });
+
+    // 1-line indented header logging source filename and generator URL
+    const header = toAscii7("  # FILE: " + origName + " | URL: " + window.location.href);
+
+    // Preserve exact line count: blank line if no comment, comment-only if '<-' present
+    const lines = outEl.value.split("\n");
+    const sparseComments = lines.map(function(line) {
+      const cmtPos = line.indexOf("<-");
+      return (cmtPos !== -1) ? toAscii7(line.slice(cmtPos)) : "";
+    });
+
+    const payload = header + "\n" + sparseComments.join("\n");
+    const blob = new Blob([payload], { type: "text/plain;charset=us-ascii" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "img_comment.txt";
+    a.download = "comment.txt";
     a.click();
   }
+  
 </script>
 </body>
 </html>
