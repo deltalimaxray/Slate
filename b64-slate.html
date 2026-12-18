@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="US-ASCII">
+  <title>Slate - Base64 7-Bit ASCII Image Streamer</title>
+  <style>
+    body { margin: 0; background: #0d1117; color: #c9d1d9; font: 12px monospace; padding: 16px; }
+    .box { max-width: 860px; margin: 0 auto; border: 1px solid #30363d; background: #161b22; padding: 14px; }
+    h1 { margin: 0 0 8px; font-size: 15px; color: #58a6ff; }
+    .bar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+    label.btn, button {
+      background: #21262d; color: #c9d1d9; border: 1px solid #30363d;
+      padding: 6px 12px; font: 12px monospace; cursor: pointer;
+    }
+    label.btn:hover, button:hover { border-color: #58a6ff; }
+    input[type="file"] { display: none; }
+    .grid { display: grid; grid-template-columns: 260px 1fr; gap: 12px; }
+    .preview { border: 1px solid #30363d; background: #0d1117; padding: 8px; text-align: center; }
+    .preview img { max-width: 100%; max-height: 220px; display: block; margin: 0 auto 8px; }
+    textarea {
+      width: 100%; height: 260px; background: #0d1117; color: #3fb950;
+      border: 1px solid #30363d; font: 11px monospace; padding: 8px; box-sizing: border-box;
+    }
+  </style>
+</head>
+<body>
+<div class="box">
+  <h1>[SLATE B64] 7-Bit ASCII Base64 Data URI &amp; Delimiter Formatter</h1>
+  <div class="bar">
+    <label class="btn">1. Load Image (PNG / JPG / WEBP)<input id="img-in" type="file" accept="image/png,image/jpeg,image/webp"></label>
+    <label><input type="checkbox" id="split-mode" checked> Break lines on / and +</label>
+    <button type="button" onclick="downloadTxt()">2. Export 7-Bit ASCII .TXT</button>
+    <span id="info">Ready.</span>
+  </div>
+
+  <div class="grid">
+    <div class="preview">
+      <img id="thumb" alt="Preview">
+      <div id="meta">No image loaded.</div>
+    </div>
+    <textarea id="out" readonly placeholder="Base64 7-bit ASCII output appears here..."></textarea>
+  </div>
+</div>
+
+<script>
+  let rawDataUri = "";
+
+  function formatStream() {
+    if (!rawDataUri) return;
+    const doSplit = document.getElementById("split-mode").checked;
+    // Split on '/' and '+' onto new lines if checked, keeping strictly 7-bit ASCII
+    document.getElementById("out").value = doSplit
+      ? rawDataUri.replace(/([/+])/g, "$1\n")
+      : rawDataUri;
+  }
+
+  document.getElementById("img-in").addEventListener("change", function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(ev) {
+      rawDataUri = ev.target.result;
+      document.getElementById("thumb").src = rawDataUri;
+      document.getElementById("meta").textContent =
+        file.name + " | " + file.size + " bytes | B64 len: " + rawDataUri.length;
+      document.getElementById("info").textContent = "Encoded to 7-bit ASCII Data URI.";
+      formatStream();
+    };
+    reader.readAsDataURL(file);
+  });
+
+  document.getElementById("split-mode").addEventListener("change", formatStream);
+
+  function downloadTxt() {
+    const val = document.getElementById("out").value;
+    if (!val) return;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([val], { type: "text/plain;charset=us-ascii" }));
+    a.download = "IMAGE_B64_7BIT.TXT";
+    a.click();
+  }
+</script>
+</body>
+</html>
