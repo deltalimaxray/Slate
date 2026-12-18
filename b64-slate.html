@@ -2,11 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="US-ASCII">
-  <title>Slate - Base64 7-Bit ASCII Line Editor</title>
+  <title>Slate - Base64 7-Bit ASCII Comment Overlay Editor</title>
   <style>
     body { margin: 0; background: #0d1117; color: #c9d1d9; font: 12px monospace; padding: 16px; }
-    .box { max-width: 920px; margin: 0 auto; border: 1px solid #30363d; background: #161b22; padding: 14px; }
-    h1 { margin: 0 0 8px; font-size: 15px; color: #58a6ff; }
+    .box { max-width: 960px; margin: 0 auto; border: 1px solid #30363d; background: #161b22; padding: 14px; }
+    h1 { margin: 0 0 6px; font-size: 15px; color: #58a6ff; }
+    .sub { color: #8b949e; margin-bottom: 12px; }
     .bar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
     label.btn, button {
       background: #21262d; color: #c9d1d9; border: 1px solid #30363d;
@@ -18,69 +19,70 @@
     .preview { border: 1px solid #30363d; background: #0d1117; padding: 8px; text-align: center; }
     .preview img { max-width: 100%; max-height: 220px; display: block; margin: 0 auto 8px; }
     .editor {
-      display: flex; height: 300px; border: 1px solid #30363d; background: #0d1117; overflow: hidden;
+      display: flex; height: 340px; border: 1px solid #30363d; background: #0d1117; overflow: hidden;
     }
     .gutter {
       margin: 0; padding: 8px 6px; background: #161b22; color: #8b949e;
       border-right: 1px solid #30363d; text-align: right; user-select: none;
-      font: 11px/1.4 monospace; overflow: hidden; min-width: 44px;
+      font: 11px/1.45 monospace; overflow: hidden; min-width: 46px;
     }
     textarea {
       flex: 1; border: none; outline: none; background: #0d1117; color: #3fb950;
-      font: 11px/1.4 monospace; padding: 8px; resize: none; white-space: pre; overflow: auto;
+      font: 11px/1.45 monospace; padding: 8px; resize: none; white-space: pre; overflow: auto;
     }
   </style>
 </head>
 <body>
 <div class="box">
-  <h1>[SLATE B64] 7-Bit ASCII Editor with Grouped Delimiter Split</h1>
+  <h1>[SLATE B64] 7-Bit ASCII Overlay Editor &amp; Comment Exporter</h1>
+  <div class="sub">Original image stays untouched. Add notes after any / or + line break and export img_comment.txt.</div>
+
   <div class="bar">
     <label class="btn">1. Load Image (PNG / JPG / WEBP)<input id="img-in" type="file" accept="image/png,image/jpeg,image/webp"></label>
-    <label><input type="checkbox" id="split-mode" checked> Break after last / or + in run</label>
-    <button type="button" onclick="downloadTxt()">2. Export 7-Bit ASCII .TXT</button>
+    <button type="button" onclick="resetStream()">Reset Lines</button>
+    <button type="button" onclick="downloadCommentTxt()">2. Export img_comment.txt</button>
     <span id="info">Ready.</span>
   </div>
 
   <div class="grid">
     <div class="preview">
-      <img id="thumb" alt="Preview">
+      <img id="thumb" alt="Original Preview">
       <div id="meta">No image loaded.</div>
     </div>
     <div class="editor">
-      <pre class="gutter" id="gutter">1</pre>
-      <textarea id="out" readonly placeholder="Base64 7-bit ASCII lines appear here..."></textarea>
+      <pre class="gutter" id="gutter">0001</pre>
+      <textarea id="out" spellcheck="false" placeholder="Load an image, then type comments at the end of any line..."></textarea>
     </div>
   </div>
 </div>
 
 <script>
   let rawDataUri = "";
+  let origName = "none";
   const outEl = document.getElementById("out");
   const gutterEl = document.getElementById("gutter");
 
-  function updateGutter(text) {
+  function updateGutter() {
+    const text = outEl.value;
     const lineCount = text ? text.split("\n").length : 1;
     const nums = [];
     for (let i = 1; i <= lineCount; i++) {
       nums.push(String(i).padStart(4, "0"));
     }
     gutterEl.textContent = nums.join("\n");
-  }
-
-  function formatStream() {
-    if (!rawDataUri) return;
-    const doSplit = document.getElementById("split-mode").checked;
-    // Group consecutive '/' or '+' runs so newline occurs only after the last one
-    const formatted = doSplit
-      ? rawDataUri.replace(/(\/+|\++)/g, "$1\n")
-      : rawDataUri;
-    outEl.value = formatted;
-    updateGutter(formatted);
     document.getElementById("info").textContent =
-      "Lines: " + formatted.split("\n").length + " | Strict 7-Bit ASCII";
+      "Lines: " + lineCount + " | Editable 7-Bit Overlay";
   }
 
-  // Keep line-number gutter synchronized when scrolling
+  function resetStream() {
+    if (!rawDataUri) return;
+    // Break after the last '/' or '+' in any consecutive run
+    outEl.value = rawDataUri.replace(/(\/+|\++)/g, "$1\n");
+    updateGutter();
+  }
+
+  // Keep line-number gutter synchronized on edit and scroll
+  outEl.addEventListener("input", updateGutter);
   outEl.addEventListener("scroll", function() {
     gutterEl.scrollTop = outEl.scrollTop;
   });
@@ -88,25 +90,33 @@
   document.getElementById("img-in").addEventListener("change", function(e) {
     const file = e.target.files[0];
     if (!file) return;
+    origName = file.name;
 
     const reader = new FileReader();
     reader.onload = function(ev) {
       rawDataUri = ev.target.result;
       document.getElementById("thumb").src = rawDataUri;
       document.getElementById("meta").textContent =
-        file.name + " | " + file.size + " bytes | B64 len: " + rawDataUri.length;
-      formatStream();
+        file.name + " | " + file.size + " bytes (Untouched)";
+      resetStream();
     };
     reader.readAsDataURL(file);
   });
 
-  document.getElementById("split-mode").addEventListener("change", formatStream);
-
-  function downloadTxt() {
+  function downloadCommentTxt() {
     if (!outEl.value) return;
+    // Enforce strict 7-bit ASCII (0-127) on exported comment file
+    let safeAscii = "";
+    const text = outEl.value;
+    for (let i = 0; i < text.length; i++) {
+      const code = text.charCodeAt(i);
+      safeAscii += (code <= 127) ? text[i] : "?";
+    }
+    const header = "# SLATE IMG_COMMENT | SOURCE: " + origName + "\n";
+    const blob = new Blob([header + safeAscii], { type: "text/plain;charset=us-ascii" });
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([outEl.value], { type: "text/plain;charset=us-ascii" }));
-    a.download = "IMAGE_B64_LINES.TXT";
+    a.href = URL.createObjectURL(blob);
+    a.download = "img_comment.txt";
     a.click();
   }
 </script>
