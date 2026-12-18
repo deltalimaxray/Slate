@@ -49,6 +49,7 @@
     <label class="btn">1. Load Image (PNG / JPG / WEBP)<input id="img-in" type="file" accept="image/png,image/jpeg,image/webp"></label>
     <button type="button" onclick="resetStream()">Reset Lines</button>
     <button type="button" onclick="downloadCommentTxt()">2. Export img_comment.txt</button>
+    <label class="btn">3. Load comment.txt<input id="cmt-in" type="file" accept=".txt"></label>
     <span id="info">Ready.</span>
   </div>
 
@@ -171,7 +172,31 @@
     a.download = "comment.txt";
     a.click();
   }
-  
+    document.getElementById("cmt-in").addEventListener("change", function(e) {
+    const file = e.target.files[0];
+    if (!file || !rawDataUri) return;
+
+    const reader = new FileReader();
+    reader.onload = function(ev) {
+      // Regenerate clean Base64 lines from the untouched image
+      const baseLines = rawDataUri.replace(/(\/+|\++)/g, "$1\n").split("\n");
+      const rawCmtLines = ev.target.result.split(/\r?\n/);
+
+      // Offset by -1 line to skip the 1-line indented header at index 0
+      const cmtLines = rawCmtLines.slice(1);
+
+      const merged = baseLines.map(function(bLine, idx) {
+        const note = (cmtLines[idx] || "").trim();
+        return note ? (bLine + " " + note) : bLine;
+      });
+
+      outEl.value = merged.join("\n");
+      updateGutter();
+      document.getElementById("info").textContent =
+        "Merged comment.txt (-1 header offset) onto " + origName;
+    };
+    reader.readAsText(file, "US-ASCII");
+  });
 </script>
 </body>
 </html>
