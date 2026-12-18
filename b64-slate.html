@@ -128,10 +128,14 @@
     gutterEl.scrollTop = outEl.scrollTop;
   });
 
-  document.getElementById("img-in").addEventListener("change", function(e) {
+    document.getElementById("img-in").addEventListener("change", function(e) {
     const file = e.target.files[0];
     if (!file) return;
-    origName = file.name;
+
+    // Clear previous image URI and backdrop immediately
+    rawDataUri = "";
+    outEl.value = "";
+    if (backEl) backEl.innerHTML = "";
 
     const reader = new FileReader();
     reader.onload = function(ev) {
@@ -140,6 +144,7 @@
       document.getElementById("meta").textContent =
         file.name + " | " + file.size + " bytes (Untouched)";
       resetStream();
+      updateGutter();
     };
     reader.readAsDataURL(file);
   });
