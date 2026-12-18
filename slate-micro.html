@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="US-ASCII">
+<title>Slate Micro Core</title>
+<style>
+  body{margin:0;background:#0d1117;color:#c9d1d9;font:12px monospace}
+  .hud{max-width:720px;margin:16px auto;border:1px solid #30363d;padding:10px}
+  .top{background:#161b22;padding:6px;border-bottom:1px solid #30363d;color:#58a6ff}
+  button{background:#21262d;color:#c9d1d9;border:1px solid #30363d;padding:4px 8px;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="hud">
+  <div class="top" id="eyes-up">[SLATE MICRO] Ready</div>
+  <p id="view">Select a packet below.</p>
+  <div id="pad"></div>
+</div>
+<script>
+/* Compact Positional Table: ID|DRV|HEX|FILE|TEXT (Strict 7-Bit ASCII) */
+const DAT = [
+  "00|A|FF|frag_00.m4v|Video Tier 1 Active",
+  "01|B|D0|lesson_00.m4a|Audio Tier 2 Active",
+  "02|C|B8|overlay_mask.png|PNG Mask Layer Active",
+  "03|C|A0|base_plate.jpg|JPEG Base Plate Active",
+  "04|D|70|hud_sprite.png|HUD Sprite Cache Ready",
+  "05|E|40|loop.js|Recursive Script Step",
+  "06|F|20|hud.css|Style Rules Locked",
+  "07|G|10|index.html|Toroid Shell Root"
+];
+
+let idx = 0;
+const pad = document.getElementById("pad");
+
+function run(i) {
+  idx = (i + DAT.length) % DAT.length; // Toroid wrap
+  const [id, drv, hex, file, txt] = DAT[idx].split("|");
+  document.getElementById("eyes-up").textContent =
+    "[PKT " + id + "] /Volumes/DRV_" + drv + " | HEX 0x" + hex + " | " + file;
+  document.getElementById("view").textContent = txt;
+}
+
+DAT.forEach((row, i) => {
+  const b = document.createElement("button");
+  b.textContent = row.slice(0, 2);
+  b.onclick = () => run(i);
+  pad.appendChild(b);
+});
+run(0);
+</script>
+</body>
+</html>
