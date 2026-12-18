@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="US-ASCII">
-  <title>Slate - Base64 7-Bit ASCII Image Streamer</title>
+  <title>Slate - Base64 7-Bit ASCII Line Editor</title>
   <style>
     body { margin: 0; background: #0d1117; color: #c9d1d9; font: 12px monospace; padding: 16px; }
-    .box { max-width: 860px; margin: 0 auto; border: 1px solid #30363d; background: #161b22; padding: 14px; }
+    .box { max-width: 920px; margin: 0 auto; border: 1px solid #30363d; background: #161b22; padding: 14px; }
     h1 { margin: 0 0 8px; font-size: 15px; color: #58a6ff; }
     .bar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
     label.btn, button {
@@ -14,21 +14,29 @@
     }
     label.btn:hover, button:hover { border-color: #58a6ff; }
     input[type="file"] { display: none; }
-    .grid { display: grid; grid-template-columns: 260px 1fr; gap: 12px; }
+    .grid { display: grid; grid-template-columns: 240px 1fr; gap: 12px; }
     .preview { border: 1px solid #30363d; background: #0d1117; padding: 8px; text-align: center; }
     .preview img { max-width: 100%; max-height: 220px; display: block; margin: 0 auto 8px; }
+    .editor {
+      display: flex; height: 300px; border: 1px solid #30363d; background: #0d1117; overflow: hidden;
+    }
+    .gutter {
+      margin: 0; padding: 8px 6px; background: #161b22; color: #8b949e;
+      border-right: 1px solid #30363d; text-align: right; user-select: none;
+      font: 11px/1.4 monospace; overflow: hidden; min-width: 44px;
+    }
     textarea {
-      width: 100%; height: 260px; background: #0d1117; color: #3fb950;
-      border: 1px solid #30363d; font: 11px monospace; padding: 8px; box-sizing: border-box;
+      flex: 1; border: none; outline: none; background: #0d1117; color: #3fb950;
+      font: 11px/1.4 monospace; padding: 8px; resize: none; white-space: pre; overflow: auto;
     }
   </style>
 </head>
 <body>
 <div class="box">
-  <h1>[SLATE B64] 7-Bit ASCII Base64 Data URI &amp; Delimiter Formatter</h1>
+  <h1>[SLATE B64] 7-Bit ASCII Editor with Grouped Delimiter Split</h1>
   <div class="bar">
     <label class="btn">1. Load Image (PNG / JPG / WEBP)<input id="img-in" type="file" accept="image/png,image/jpeg,image/webp"></label>
-    <label><input type="checkbox" id="split-mode" checked> Break lines on / and +</label>
+    <label><input type="checkbox" id="split-mode" checked> Break after last / or + in run</label>
     <button type="button" onclick="downloadTxt()">2. Export 7-Bit ASCII .TXT</button>
     <span id="info">Ready.</span>
   </div>
@@ -38,21 +46,44 @@
       <img id="thumb" alt="Preview">
       <div id="meta">No image loaded.</div>
     </div>
-    <textarea id="out" readonly placeholder="Base64 7-bit ASCII output appears here..."></textarea>
+    <div class="editor">
+      <pre class="gutter" id="gutter">1</pre>
+      <textarea id="out" readonly placeholder="Base64 7-bit ASCII lines appear here..."></textarea>
+    </div>
   </div>
 </div>
 
 <script>
   let rawDataUri = "";
+  const outEl = document.getElementById("out");
+  const gutterEl = document.getElementById("gutter");
+
+  function updateGutter(text) {
+    const lineCount = text ? text.split("\n").length : 1;
+    const nums = [];
+    for (let i = 1; i <= lineCount; i++) {
+      nums.push(String(i).padStart(4, "0"));
+    }
+    gutterEl.textContent = nums.join("\n");
+  }
 
   function formatStream() {
     if (!rawDataUri) return;
     const doSplit = document.getElementById("split-mode").checked;
-    // Split on '/' and '+' onto new lines if checked, keeping strictly 7-bit ASCII
-    document.getElementById("out").value = doSplit
-      ? rawDataUri.replace(/([/+])/g, "$1\n")
+    // Group consecutive '/' or '+' runs so newline occurs only after the last one
+    const formatted = doSplit
+      ? rawDataUri.replace(/(\/+|\++)/g, "$1\n")
       : rawDataUri;
+    outEl.value = formatted;
+    updateGutter(formatted);
+    document.getElementById("info").textContent =
+      "Lines: " + formatted.split("\n").length + " | Strict 7-Bit ASCII";
   }
+
+  // Keep line-number gutter synchronized when scrolling
+  outEl.addEventListener("scroll", function() {
+    gutterEl.scrollTop = outEl.scrollTop;
+  });
 
   document.getElementById("img-in").addEventListener("change", function(e) {
     const file = e.target.files[0];
@@ -64,7 +95,6 @@
       document.getElementById("thumb").src = rawDataUri;
       document.getElementById("meta").textContent =
         file.name + " | " + file.size + " bytes | B64 len: " + rawDataUri.length;
-      document.getElementById("info").textContent = "Encoded to 7-bit ASCII Data URI.";
       formatStream();
     };
     reader.readAsDataURL(file);
@@ -73,11 +103,10 @@
   document.getElementById("split-mode").addEventListener("change", formatStream);
 
   function downloadTxt() {
-    const val = document.getElementById("out").value;
-    if (!val) return;
+    if (!outEl.value) return;
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([val], { type: "text/plain;charset=us-ascii" }));
-    a.download = "IMAGE_B64_7BIT.TXT";
+    a.href = URL.createObjectURL(new Blob([outEl.value], { type: "text/plain;charset=us-ascii" }));
+    a.download = "IMAGE_B64_LINES.TXT";
     a.click();
   }
 </script>
