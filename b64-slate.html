@@ -48,8 +48,8 @@
   <div class="bar">
     <label class="btn">1. Load Image (PNG / JPG / WEBP)<input id="img-in" type="file" accept="image/png,image/jpeg,image/webp"></label>
     <button type="button" onclick="resetStream()">Reset Lines</button>
-    <button type="button" onclick="downloadCommentTxt()">2. Export img_comment.txt</button>
-    <label class="btn">3. Load comment.txt<input id="cmt-in" type="file" accept=".txt"></label>
+    <button type="button" id="smart-btn" onclick="smartCommentAction()">2. Export Version (v001)</button>
+    <label class="btn">Fork / Load Past .TXT<input id="cmt-in" type="file" accept=".txt"></label>
     <span id="info">Ready.</span>
   </div>
 
