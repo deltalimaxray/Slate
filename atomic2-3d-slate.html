@@ -116,7 +116,7 @@
   let dragging = false;
   let lastMouse = { x: 0, y: 0 };
   let pulseEnergy = 0;
-  let shellFlash =;
+  let shellFlash = [];
 
   let audioCtx = null;
   let audioEnabled = false;
@@ -159,7 +159,7 @@
     electrons = [];
     let remaining = targetCount;
     const summary = [];
-    const counts =;
+    const counts = [];
 
     SHELL_SPECS.forEach(function(sh, sIdx) {
       if (remaining <= 0) return;
@@ -337,7 +337,7 @@ ctx.closePath();
 ctx.stroke();
 });
 const renderList = [];
-const nowMs = performance.now();
+const nowMs = performance.now([]);
 const baseNotes = [329.63, 440.0, 554.37];
 electrons.forEach(function(el) {
 el.phase = (el.phase + el.speed) % (Math.PI * 2);
