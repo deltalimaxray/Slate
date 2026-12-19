@@ -11,8 +11,10 @@
     .bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; background: #0d1117; padding: 8px; border: 1px solid #30363d; }
     label.btn, button, select {
       background: #21262d; color: #c9d1d9; border: 1px solid #30363d;
-      padding: 5px 10px; font: 12px monospace; cursor: pointer;
-    }
+      padding: 5px 10px; font: 12px monospace; cursor: pointer;}
+    .hold-btn { width: 100%; margin-top: 6px; padding: 4px; font-weight: bold; }
+    .hold-btn.locked { background: #15667A; color: #FAE842; border-color: #FAE842; }
+    .chain-box { margin-top: 12px; background: #0d1117; border: 1px solid #30363d; padding: 8px; color: #3fb950; }
     label.btn:hover, button:hover { border-color: #58a6ff; }
     input[type="file"] { display: none; }
     .swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }
@@ -72,6 +74,7 @@
     <button id="el-btn1" type="button" style="border:none; padding:6px 12px; font-weight:bold; margin-right:6px;">Primary Action</button>
     <button id="el-btn2" type="button" style="border:none; padding:6px 12px; font-weight:bold;">Secondary Pop</button>
   </div>
+  <div class="chain-box" id="locked-chain">LOCKED HEX CHAIN: None held yet (click HOLD on any swatch)</div>
 
 <script>
   const PRESETS = {
@@ -85,6 +88,14 @@
 
   let baseHex = PRESETS.ghost.slice();
   let currentOutput = [];
+  let baseHex = PRESETS.oracle.slice();
+  let held = [false, false, false, false, false];
+  let currentOutput = [];
+
+  function toggleHold(idx) {
+    held[idx] = !held[idx];
+    updatePalette();
+  }
 
   function hexToHsl(hex) {
     const clean = hex.replace("#", "");
@@ -151,71 +162,77 @@
     host.innerHTML = "";
     currentOutput = [];
     const liveColors = [];
+    const lockedOnly = [];
 
     baseHex.forEach(function(hex, idx) {
-      const base = hexToHsl(hex);
-      const stepRule = (idx % 2 === 1) ? ruleShift : 0;
-      const nh = ((base.h + dh + stepRule) % 360 + 360) % 360;
+      const isHeld = held[idx];
+      let outHex, nh, ns, nl;
 
-      // Vivid Pop Lift: boost chroma on accents while deepening shadows for contrast
-      const chromaBoost = (idx >= 2) ? pop * 1.15 : pop * 0.45;
-      const contrastCurve = (base.l < 40) ? -(pop * 0.15) : (pop * 0.12);
+      if (isHeld) {
+        // Freeze held reel exactly as locked
+        outHex = hex;
+        const hObj = hexToHsl(outHex);
+        nh = hObj.h; ns = hObj.s; nl = hObj.l;
+        lockedOnly.push(outHex);
+      } else {
+        const base = hexToHsl(hex);
+        const stepRule = (idx % 2 === 1) ? ruleShift : 0;
+        nh = ((base.h + dh + stepRule) % 360 + 360) % 360;
+        const chromaBoost = (idx >= 2) ? pop * 1.15 : pop * 0.45;
+        const contrastCurve = (base.l < 40) ? -(pop * 0.15) : (pop * 0.12);
+        ns = Math.max(6, Math.min(100, Math.round(base.s + chromaBoost)));
+        nl = Math.max(6, Math.min(94, Math.round(base.l + dl + contrastCurve)));
+        outHex = hslToHex(nh, ns, nl);
+      }
 
-      const ns = Math.max(6, Math.min(100, Math.round(base.s + chromaBoost)));
-      const nl = Math.max(6, Math.min(94, Math.round(base.l + dl + contrastCurve)));
-      const outHex = hslToHex(nh, ns, nl);
       const label = describeColor(nh, ns, nl);
-
       liveColors.push(outHex);
-      currentOutput.push("SWATCH_" + idx + "|" + outHex + "|" + label + "|H" + nh + " S" + ns + " L" + nl);
+      currentOutput.push(
+        "SWATCH_" + idx + "|" + outHex + "|" + label + "|H" + nh + " S" + ns + " L" + nl + (isHeld ? "|HELD" : "")
+      );
 
       const card = document.createElement("div");
       card.className = "card";
       card.innerHTML =
         "<div class='swatch' style='background:" + outHex + "'></div>" +
-        "<div class='meta'><b>" + outHex + "</b><br>" + label + "<br>H:" + nh + " S:" + ns + " L:" + nl + "</div>";
+        "<div class='meta'><b>" + outHex + "</b><br>" + label + "<br>H:" + nh + " S:" + ns + " L:" + nl +
+        "<button type='button' class='hold-btn " + (isHeld ? "locked" : "") + "' onclick='toggleHold(" + idx + ")'>" +
+        (isHeld ? "[HELD]" : "HOLD") + "</button></div>";
       host.appendChild(card);
     });
 
-    // Apply live palette to Element Plus preview panel
+    // Generate unbroken hex chain strictly from locked swatches
+    document.getElementById("locked-chain").textContent = lockedOnly.length
+      ? "LOCKED HEX CHAIN (" + lockedOnly.length + "/5): " + lockedOnly.join("-")
+      : "LOCKED HEX CHAIN: None held yet (click HOLD on any swatch)";
+
+    // Update Element Plus preview panel
     const box = document.getElementById("el-preview");
     const isDark = hexToHsl(liveColors[0]).l < 50;
-    const textCol = isDark ? "#F0F4F8" : "#14181F";
     box.style.background = liveColors[1];
     box.style.borderColor = liveColors[2];
-    box.style.color = textCol;
-
-    const badge = document.getElementById("el-badge");
-    badge.style.background = liveColors[3];
-    badge.style.color = "#111111";
-
-    const btn1 = document.getElementById("el-btn1");
-    btn1.style.background = liveColors[2];
-    btn1.style.color = "#ffffff";
-
-    const btn2 = document.getElementById("el-btn2");
-    btn2.style.background = liveColors[4];
-    btn2.style.color = "#111111";
-  }
-
-  function setPreset(name) {
-    baseHex = PRESETS[name].slice();
-    document.getElementById("sl-h").value = 0;
-    document.getElementById("sl-p").value = 15;
-    document.getElementById("sl-l").value = 0;
-    document.getElementById("rule").value = "0";
-    updatePalette();
+    box.style.color = isDark ? "#F0F4F8" : "#14181F";
+    document.getElementById("el-badge").style.background = liveColors[3];
+    document.getElementById("el-badge").style.color = "#111111";
+    document.getElementById("el-btn1").style.background = liveColors[2];
+    document.getElementById("el-btn1").style.color = "#ffffff";
+    document.getElementById("el-btn2").style.background = liveColors[4];
+    document.getElementById("el-btn2").style.color = "#111111";
   }
 
   function randomHarmony() {
     const seed = Math.floor(Math.random() * 360);
-    baseHex = [
+    const fresh = [
       hslToHex(seed, 28, 14),
       hslToHex(seed + 15, 34, 24),
       hslToHex(seed + 160, 68, 44),
       hslToHex(seed + 340, 74, 52),
       hslToHex(seed + 45, 80, 60)
     ];
+    // Only spin reels that are NOT held
+    baseHex = baseHex.map(function(cur, idx) {
+      return held[idx] ? cur : fresh[idx];
+    });
     updatePalette();
   }
 
