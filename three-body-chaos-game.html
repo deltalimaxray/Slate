@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="US-ASCII">
+  <title>Slate - 16-Layer Three-Body Chaos Stabilizer Game</title>
+  <style>
+    body { margin: 0; background: #000000; color: #c9d1d9; font: 12px monospace; padding: 16px; }
+    .box { max-width: 920px; margin: 0 auto; border: 1px solid #30363d; background: #0d1117; padding: 14px; }
+    .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #30363d; padding-bottom: 8px; margin-bottom: 10px; }
+    h1 { margin: 0; font-size: 14px; color: #00b4ff; }
+    .hud { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; background: #161b22; padding: 8px; border: 1px solid #30363d; }
+    button, select { background: #21262d; color: #c9d1d9; border: 1px solid #30363d; padding: 5px 10px; font: 12px monospace; cursor: pointer; }
+    button:hover { border-color: #7cff00; }
+    canvas { width: 100%; height: 480px; background: #000000; border: 1px solid #30363d; display: block; cursor: crosshair; }
+    .tip { margin-top: 8px; color: #8b949e; }
+  </style>
+</head>
+<body>
+<div class="box">
+  <div class="hdr">
+    <h1>[SLATE 3-BODY GAME] 16-Sim Chaos Rosette Stabilizer (Connect Bodies: ON)</h1>
+    <span id="score-box">SCORE: 0 | COHERENCE: 100%</span>
+  </div>
+
+  <div class="hud">
+    <label>Parallel Sims:
+      <select id="sim-count" onchange="resetGame()">
+        <option value="1">1 Sim (Clean Figure-8)</option>
+        <option value="16" selected>16 Sims (Chaos Rosette)</option>
+      </select>
+    </label>
+    <button type="button" onclick="pulseHarmonize()">[SPACE] Harmonize Pulse (Re-Lock)</button>
+    <button type="button" onclick="resetGame()">Restart Simulation</button>
+    <span id="timer-box">TIME: 0.0s</span>
+  </div>
+
+  <canvas id="cv" width="880" height="480"></canvas>
+  <div class="tip">
+    HOW TO PLAY: All 16 parallel Figure-8 simulations start with tiny chaos offsets. Press <b>SPACEBAR</b> (or click the canvas) right as the bodies cross the center point to pull diverging layers back into the rosette and score points!
+  </div>
+</div>
+
+<script>
+  const cv = document.getElementById("cv");
+  const ctx = cv.getContext("2d");
+  const COLORS = ["#00B4FF", "#FF1E7A", "#7CFF00"];
+
+  let sims = [];
+  let score = 0;
+  let elapsed = 0;
+  let pulseFlash = 0;
+
+  function makeSim(idx) {
+    // Exact Figure-8 initial state + tiny Chaos Visualization offset per layer (0..15)
+    const x1 = 0.97000436 + idx * 0.0022;
+    const y1 = -0.24308753 - idx * 0.0014;
+    const vx3 = -0.93240737;
+    const vy3 = -0.86473146;
+    return {
+      bodies: [
+        { x:  x1, y:  y1, vx: -vx3 / 2, vy: -vy3 / 2 },
+        { x: -x1, y: -y1, vx: -vx3 / 2, vy: -vy3 / 2 },
+        { x:   0, y:   0, vx:  vx3,     vy:  vy3 }
+      ],
+      trails: [[], [], []]
+    };
+  }
+
+  function resetGame() {
+    const count = parseInt(document.getElementById("sim-count").value, 10);
+    sims = [];
+    for (let i = 0; i < count; i++) sims.push(makeSim(i));
+    score = 0;
+    elapsed = 0;
+    pulseFlash = 0;
+  }
+
+  function rk4(st, dt) {
+    const acc = function(s) {
+      const a = [{ ax: 0, ay: 0 }, { ax: 0, ay: 0 }, { ax: 0, ay: 0 }];
+      for (let i = 0; i < 3; i++) {
+        for (let j = i + 1; j < 3; j++) {
+          const dx = s[j].x - s[i].x;
+          const dy = s[j].y - s[i].y;
+          const r2 = dx * dx + dy * dy + 0.0001;
+          const inv = 1.0 / (r2 * Math.sqrt(r2));
+          a[i].ax += dx * inv; a[i].ay += dy * inv;
+          a[j].ax -= dx * inv; a[j].ay -= dy * inv;
+        }
+      }
+      return a;
+    };
+    const cp = function(s) { return s.map(function(b) { return { x: b.x, y: b.y, vx: b.vx, vy: b.vy }; }); };
+    const k1 = acc(st), s2 = cp(st);
+    for (let i = 0; i < 3; i++) { s2[i].x += st[i].vx * dt * 0.5; s2[i].y += st[i].vy * dt * 0.5; s2[i].vx += k1[i].ax * dt * 0.5; s2[i].vy += k1[i].ay * dt * 0.5; }
+    const k2 = acc(s2), s3 = cp(st);
+    for (let i = 0; i < 3; i++) { s3[i].x += s2[i].vx * dt * 0.5; s3[i].y += s2[i].vy * dt * 0.5; s3[i].vx += k2[i].ax * dt * 0.5; s3[i].vy += k2[i].ay * dt * 0.5; }
+    const k3 = acc(s3), s4 = cp(st);
+    for (let i = 0; i < 3; i++) { s4[i].x += s3[i].vx * dt; s4[i].y += s3[i].vy * dt; s4[i].vx += k3[i].ax * dt; s4[i].vy += k3[i].ay * dt; }
+    const k4 = acc(s4);
+    for (let i = 0; i < 3; i++) {
+      st[i].x += (dt / 6) * (st[i].vx + 2 * s2[i].vx + 2 * s3[i].vx + s4[i].vx);
+      st[i].y += (dt / 6) * (st[i].vy + 2 * s2[i].vy + 2 * s3[i].vy + s4[i].vy);
+      st[i].vx += (dt / 6) * (k1[i].ax + 2 * k2[i].ax + 2 * k3[i].ax + k4[i].ax);
+      st[i].vy += (dt / 6) * (k1[i].ay + 2 * k2[i].ay + 2 * k3[i].ay + k4[i].ay);
+    }
+  }
+
+  // Player action: nudge drifting chaos layers back toward Sim 0's stable figure-eight orbit
+  function pulseHarmonize() {
+    if (sims.length < 2) return;
+    const ref = sims[0].bodies;
+    let pulled = 0;
+    for (let s = 1; s < sims.length; s++) {
+      for (let b = 0; b < 3; b++) {
+        const cur = sims[s].bodies[b];
+        const dist = Math.hypot(cur.x - ref[b].x, cur.y - ref[b].y);
+        if (dist < 1.8) {
+          cur.x += (ref[b].x - cur.x) * 0.45;
+          cur.y += (ref[b].y - cur.y) * 0.45;
+          cur.vx += (ref[b].vx - cur.vx) * 0.45;
+          cur.vy += (ref[b].vy - cur.vy) * 0.45;
+          pulled++;
+        }
+      }
+    }
+    score += pulled * 10;
+    pulseFlash = 1.0;
+  }
+
+  window.addEventListener("keydown", function(e) {
+    if (e.code === "Space") { e.preventDefault(); pulseHarmonize(); }
+  });
+  cv.addEventListener("click", pulseHarmonize);
+
+  function frame() {
+    requestAnimationFrame(frame);
+    const cx = cv.width / 2;
+    const cy = cv.height / 2;
+    const scale = 175;
+
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, cv.width, cv.height);
+
+    // 20px reference grid matching ImageOnlineTools
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.06)";
+    ctx.lineWidth = 1;
+    for (let gx = 0; gx < cv.width; gx += 20) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, cv.height); ctx.stroke(); }
+    for (let gy = 0; gy < cv.height; gy += 20) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(cv.width, gy); ctx.stroke(); }
+
+    if (pulseFlash > 0) {
+      ctx.strokeStyle = "rgba(124, 255, 0, " + (pulseFlash * 0.5) + ")";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, (1.1 - pulseFlash) * 240, 0, Math.PI * 2);
+      ctx.stroke();
+      pulseFlash = Math.max(0, pulseFlash - 0.04);
+    }
+
+    let boundCount = 0;
+
+    sims.forEach(function(sim) {
+      for (let k = 0; k < 4; k++) rk4(sim.bodies, 0.004);
+
+      const pts = sim.bodies.map(function(b) {
+        return { x: cx + b.x * scale, y: cy + b.y * scale, rawR: Math.hypot(b.x, b.y) };
+      });
+
+      if (pts[0].rawR < 2.2) boundCount++;
+
+      // Connect bodies: ON (white triangular tethers)
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.42)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      ctx.lineTo(pts[1].x, pts[1].y);
+      ctx.lineTo(pts[2].x, pts[2].y);
+      ctx.closePath();
+      ctx.stroke();
+
+      // Trajectories + Glowing Orbs
+      for (let b = 0; b < 3; b++) {
+        sim.trails[b].push({ x: pts[b].x, y: pts[b].y });
+        if (sim.trails[b].length > 55) sim.trails[b].shift();
+
+        ctx.strokeStyle = COLORS[b];
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let t = 0; t < sim.trails[b].length; t++) {
+          if (t === 0) ctx.moveTo(sim.trails[b][t].x, sim.trails[b][t].y);
+          else ctx.lineTo(sim.trails[b][t].x, sim.trails[b][t].y);
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = COLORS[b];
+        ctx.beginPath();
+        ctx.arc(pts[b].x, pts[b].y, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+
+    elapsed += 1 / 60;
+    const coh = Math.round((boundCount / sims.length) * 100);
+    score += Math.round(coh / 25);
+    document.getElementById("score-box").textContent = "SCORE: " + score + " | COHERENCE: " + coh + "%";
+    document.getElementById("timer-box").textContent = "TIME: " + elapsed.toFixed(1) + "s";
+  }
+
+  resetGame();
+  frame();
+</script>
+</body>
+</html>
