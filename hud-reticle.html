@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="US-ASCII">
+  <title>Slate HUD - Wikipedia Rational Hypocycloid Reticles</title>
+  <style>
+    body { margin: 0; background: #05080b; color: #00d8ff; font: 12px monospace; overflow: hidden; }
+    .hud-wrap { position: relative; width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; }
+    canvas { display: block; }
+    .bar {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      display: flex; gap: 6px; flex-wrap: wrap; justify-content: center;
+      background: rgba(10, 16, 22, 0.85); border: 1px solid #15667A; padding: 8px 12px;
+    }
+    button {
+      background: #0d151d; color: #00d8ff; border: 1px solid #15667A;
+      padding: 5px 9px; font: 12px monospace; cursor: pointer;
+    }
+    button:hover, button.active { background: #15667A; color: #fae842; border-color: #fae842; }
+    .tag {
+      position: fixed; top: 14px; left: 16px; color: #fae842;
+      background: rgba(10, 16, 22, 0.75); padding: 4px 8px; border-left: 2px solid #00d8ff;
+    }
+  </style>
+</head>
+<body>
+<div class="hud-wrap">
+  <div class="tag" id="hud-info">[EYES-UP HUD] k = 2.1 (21/10) | 10 Rotations | Clear Aperture</div>
+  <canvas id="hud" width="540" height="540"></canvas>
+
+  <div class="bar" id="presets">
+    <button type="button" onclick="setWiki(3, 1, 'k=3 (Deltoid)', this)">k=3</button>
+    <button type="button" onclick="setWiki(4, 1, 'k=4 (Astroid)', this)">k=4</button>
+    <button type="button" onclick="setWiki(5, 1, 'k=5 (Pentoid)', this)">k=5</button>
+    <button type="button" onclick="setWiki(6, 1, 'k=6 (Hexoid)', this)">k=6</button>
+    <button type="button" class="active" onclick="setWiki(21, 10, 'k=2.1 (21/10)', this)">k=2.1 (21/10)</button>
+    <button type="button" onclick="setWiki(19, 5, 'k=3.8 (19/5)', this)">k=3.8 (19/5)</button>
+    <button type="button" onclick="setWiki(11, 2, 'k=5.5 (11/2)', this)">k=5.5 (11/2)</button>
+    <button type="button" onclick="setWiki(36, 5, 'k=7.2 (36/5)', this)">k=7.2 (36/5)</button>
+  </div>
+</div>
+
+<script>
+  const cv = document.getElementById("hud");
+  const ctx = cv.getContext("2d");
+  let p = 21, q = 10, label = "k=2.1 (21/10)", spin = 0;
+
+  function setWiki(newP, newQ, name, btn) {
+    p = newP; q = newQ; label = name;
+    document.querySelectorAll("#presets button").forEach(function(b) { b.className = ""; });
+    if (btn) btn.className = "active";
+  }
+
+  function drawHud() {
+    requestAnimationFrame(drawHud);
+    const w = cv.width, h = cv.height;
+    const cx = w / 2, cy = h / 2;
+    const R = 230;
+    const k = p / q;
+    const r = R / k;
+    const aperture = Math.abs(R - 2 * r);
+
+    ctx.clearRect(0, 0, w, h);
+
+    // 1. Subtle outer & inner aperture rings for eyes-up alignment
+    ctx.strokeStyle = "rgba(0, 216, 255, 0.18)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (aperture > 8) {
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, aperture, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // 2. Closed rational hypocycloid reticle (theta = 0 to 2 * PI * q)
+    const maxTheta = Math.PI * 2 * q;
+    const steps = Math.max(360, p * 45);
+    ctx.strokeStyle = "#00d8ff";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+
+    for (let i = 0; i <= steps; i++) {
+      const th = (i / steps) * maxTheta;
+      const x = (R - r) * Math.cos(th + spin) + r * Math.cos(((R - r) / r) * th - spin);
+      const y = (R - r) * Math.sin(th + spin) - r * Math.sin(((R - r) / r) * th - spin);
+      if (i === 0) ctx.moveTo(cx + x, cy + y);
+      else ctx.lineTo(cx + x, cy + y);
+    }
+    ctx.stroke();
+
+    // 3. Minimal center crosshair dot
+    ctx.fillStyle = "#fae842";
+    ctx.fillRect(cx - 2, cy - 2, 4, 4);
+
+    document.getElementById("hud-info").textContent =
+      "[EYES-UP HUD] " + label + " | Cusps: " + p + " | Turns: " + q + " | Center Window: " + Math.round(aperture) + "px";
+
+    spin += 0.004;
+  }
+
+  drawHud();
+</script>
+</body>
+</html>
