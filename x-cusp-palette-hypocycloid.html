@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="US-ASCII">
+  <title>Slate - 16-Bit Hypocycloid &amp; Triangulation Diagnostic</title>
+  <style>
+    body { margin: 0; background: #060a0d; color: #c9d1d9; font: 12px monospace; padding: 16px; }
+    .box { max-width: 980px; margin: 0 auto; border: 1px solid #30363d; background: #0d1117; padding: 14px; }
+    .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #30363d; padding-bottom: 8px; margin-bottom: 12px; }
+    h1 { margin: 0; font-size: 14px; color: #00d8ff; }
+    .grid { display: grid; grid-template-columns: 320px 1fr; gap: 14px; }
+    .panel { border: 1px solid #30363d; background: #161b22; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    label { display: flex; flex-direction: column; gap: 4px; }
+    input[type="range"] { width: 100%; accent-color: #00d8ff; }
+    input[type="number"], select, button {
+      background: #21262d; color: #c9d1d9; border: 1px solid #30363d;
+      padding: 5px 8px; font: 12px monospace; cursor: pointer;
+    }
+    button:hover { border-color: #00d8ff; }
+    button.mode-btn { background: #15667A; color: #FAE842; border-color: #FAE842; font-weight: bold; }
+    .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    canvas { width: 100%; height: 440px; background: #060a0d; border: 1px solid #30363d; display: block; }
+    .lanes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
+    .lane { border: 1px solid #30363d; background: #161b22; padding: 6px; }
+    .lane.focus { border-color: #FAE842; }
+    .bar-bg { height: 6px; background: #060a0d; margin: 4px 0; }
+    .bar-fg { height: 100%; transition: width 0.04s linear; }
+    .chain { margin-top: 8px; background: #161b22; border: 1px solid #30363d; padding: 7px; color: #3fb950; }
+  </style>
+</head>
+<body>
+<div class="box">
+  <div class="hdr">
+    <h1>[SLATE 16-BIT GAUGE] Nested Hypocycloid &amp; Corner Triangulation Telemetry</h1>
+    <span id="status">AUTO-ROLL</span>
+  </div>
+
+  <div class="grid">
+    <div class="panel">
+      <button type="button" class="mode-btn" id="mode-btn" onclick="switchMode()">
+        MODE: BAEZ/EGAN NESTED (ALT SPIN)
+      </button>
+
+      <label>Palette Preset:
+        <select id="preset" onchange="applyPreset()">
+          <option value="cyangrid">Cyan Grid (5 Colors)</option>
+          <option value="oracle">Oracle / MySQL (5 Colors)</option>
+          <option value="ghostmagnet">Ghost + Dream Magnet (5 Colors)</option>
+          <option value="halcyon">Halcyon 119408 (5 Colors)</option>
+          <option value="elemental">Elemental (5 Colors)</option>
+        </select>
+      </label>
+
+      <label>Focus Lane (Catch-Up Intensity Boost):
+        <select id="focus-lane" onchange="renderFrame()">
+          <option value="1">Lane 1 (Primary Structure)</option>
+          <option value="2">Lane 2 (Mid Resonance)</option>
+          <option value="3" selected>Lane 3 (High-Voltage Peak)</option>
+          <option value="4">Lane 4 (Complementary Pop)</option>
+        </select>
+      </label>
+
+      <label>Fixed Size Constraint (Outer Radius R Units):
+        <input id="fixed-R" type="number" min="50" max="500" step="5" value="180" oninput="renderFrame()">
+      </label>
+
+      <label>16-Bit Bubble Phase (0x0000 - 0xFFFF): <span id="v-u16">0x0000 (0)</span>
+        <input id="u16-sl" type="range" min="0" max="65535" step="1" value="0" oninput="manualScrub()">
+      </label>
+
+      <label>Outer Cusps (k = 2 to 10): <span id="v-k">6 cusps</span>
+        <input id="cusps" type="range" min="2" max="10" step="1" value="6" oninput="resetTrace()">
+      </label>
+
+      <label>Roll Speed: <span id="v-spd">120 / frame</span>
+        <input id="spd" type="range" min="20" max="600" value="120" oninput="updateLabels()">
+      </label>
+
+      <div class="btn-row">
+        <button type="button" onclick="togglePlay()" id="play-btn">Pause</button>
+        <button type="button" onclick="resetTrace()">Zero (0x0000)</button>
+      </div>
+    </div>
+
+    <div>
+      <canvas id="cv" width="620" height="440"></canvas>
+      <div class="lanes" id="lanes"></div>
+      <div class="chain" id="hex-chain">LIVE 16-BIT HEX CHAIN: #000000-#000000-#000000-#000000-#000000</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const PALETTES = {
+    cyangrid:    ["#060A0D", "#3E1A07", "#0B6E82", "#00D8FF", "#F26419"],
+    oracle:      ["#0A0A15", "#111527", "#15667A", "#E9331C", "#FAE842"],
+    ghostmagnet: ["#120E1A", "#261C38", "#2B8A9E", "#C93B5B", "#E8C168"],
+    halcyon:     ["#1B2B34", "#2B5B6C", "#4FA3A5", "#D98A3C", "#F2C572"],
+    elemental:   ["#1E1914", "#5C3D28", "#184E68", "#1EC8E8", "#F2B738"]
+  };
+
+  const LANE_OFFSETS = [0x0000, 0x2200, 0x5500, 0x8800, 0xBB00];
+
+  const cv = document.getElementById("cv");
+  const ctx = cv.getContext("2d");
+  let basePalette = PALETTES.cyangrid.slice();
+  let mode = "nested";
+  let u16 = 0;
+  let running = true;
+  let wikiTrail = [];
+
+  function hexToHsl(hex) {
+    const c = hex.replace("#", "");
+    const r = parseInt(c.slice(0, 2), 16) / 255;
+    const g = parseInt(c.slice(2, 4), 16) / 255;
+    const b = parseInt(c.slice(4, 6), 16) / 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    let h = 0, s = 0, l = (max + min) / 2;
+    if (max !== min) {
+      const d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+      else if (max === g) h = ((b - r) / d + 2) / 6;
+      else h = ((r - g) / d + 4) / 6;
+    }
+    return { h: h * 360, s: s * 100, l: l * 100 };
+  }
+
+  function hslToHex(h, s, l) {
+    h = ((h % 360) + 360) % 360;
+    s = Math.max(0, Math.min(100, s)) / 100;
+    l = Math.max(0, Math.min(100, l)) / 100;
+    const c = (1 - Math.abs(2 * l - 1)) * s;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = l - c / 2;
+    let r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; }
+    else if (h < 120) { r = x; g = c; }
+    else if (h < 180) { g = c; b = x; }
+    else if (h < 240) { g = x; b = c; }
+    else if (h < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    const f = function(v) {
+      return Math.round((v + m) * 255).toString(16).toUpperCase().padStart(2, "0");
+    };
+    return "#" + f(r) + f(g) + f(b);
+  }
+
+  function switchMode() {
+    mode = (mode === "nested") ? "wiki" : "nested";
+    document.getElementById("mode-btn").textContent = (mode === "nested")
+      ? "MODE: BAEZ/EGAN NESTED (ALT SPIN)"
+      : "MODE: WIKI ROLLING GEAR (d = r)";
+    wikiTrail = [];
+    renderFrame();
+  }
+
+  function updateLabels() {
+    const k = parseInt(document.getElementById("cusps").value, 10);
+    document.getElementById("v-k").textContent = k + " cusps";
+    document.getElementById("v-spd").textContent = document.getElementById("spd").value + " / frame";
+    document.getElementById("v-u16").textContent =
+      "0x" + u16.toString(16).toUpperCase().padStart(4, "0") + " (" + u16 + ")";
+  }
+
+  function applyPreset() {
+    basePalette = PALETTES[document.getElementById("preset").value].slice();
+    wikiTrail = [];
+    renderFrame();
+  }
+
+  function manualScrub() {
+    running = false;
+    document.getElementById("play-btn").textContent = "Play";
+    document.getElementById("status").textContent = "MANUAL SCRUB";
+    u16 = parseInt(document.getElementById("u16-sl").value, 10);
+    renderFrame();
+  }
+
+  function resetTrace() {
+    u16 = 0;
+    document.getElementById("u16-sl").value = 0;
+    wikiTrail = [];
+    renderFrame();
+  }
+
+  function togglePlay() {
+    running = !running;
+    document.getElementById("play-btn").textContent = running ? "Pause" : "Play";
+    document.getElementById("status").textContent = running ? "AUTO-ROLL" : "PAUSED";
+  }
+
+  function computeLiveLanes() {
+    const focusIdx = parseInt(document.getElementById("focus-lane").value, 10);
+    const norm = u16 / 65535;
+    const live = [];
+    const laneData = [];
+
+    for (let i = 0; i < 5; i++) {
+      const isFocus = (i === focusIdx);
+      const base = hexToHsl(basePalette[i]);
+
+      let laneU16 = (u16 + LANE_OFFSETS[i]) & 0xFFFF;
+      let laneNorm = laneU16 / 65535;
+      if (isFocus) {
+        laneNorm = laneNorm + 0.18 * Math.sin(norm * Math.PI * 2);
+        laneU16 = Math.round(((laneNorm % 1 + 1) % 1) * 65535);
+      }
+
+      const excite = Math.abs(Math.cos(laneNorm * Math.PI * 2));
+      const hueShift = Math.sin(laneNorm * Math.PI * 2) * (isFocus ? 42 : 22);
+      const satBoost = isFocus ? (excite * 28) : (excite * 10);
+      const litBoost = isFocus ? (excite * 14) : (excite * 4);
+
+      const outHex = (i === 0)
+        ? basePalette[0]
+        : hslToHex(base.h + hueShift, base.s + satBoost, base.l + litBoost);
+
+      live.push(outHex);
+      laneData.push({
+        idx: i,
+        hex: outHex,
+        u16Hex: "0x" + laneU16.toString(16).toUpperCase().padStart(4, "0"),
+        pct: Math.round((laneU16 / 65535) * 100),
+        isFocus: isFocus
+      });
+    }
+
+    const host = document.getElementById("lanes");
+    host.innerHTML = "";
+    laneData.forEach(function(d) {
+      const div = document.createElement("div");
+      div.className = "lane" + (d.isFocus ? " focus" : "");
+      div.innerHTML =
+        "<div><b>" + (d.isFocus ? "[FOCUS " + d.idx + "]" : "LANE " + d.idx) + "</b></div>" +
+        "<div style='color:" + (d.idx === 0 ? "#8b949e" : d.hex) + "'>" + d.hex + "</div>" +
+        "<div class='bar-bg'><div class='bar-fg' style='width:" + d.pct + "%; background:" + (d.idx === 0 ? "#58a6ff" : d.hex) + "'></div></div>" +
+        "<div>" + d.u16Hex + " (" + d.pct + "%)</div>";
+      host.appendChild(div);
+    });
+
+    document.getElementById("hex-chain").textContent = "LIVE 16-BIT HEX CHAIN: " + live.join("-");
+    return live;
+  }
+
+  function hypoPoint(k, u) {
+    return {
+      x: ((k - 1) * Math.cos(u) + Math.cos((k - 1) * u)) / k,
+      y: ((k - 1) * Math.sin(u) - Math.sin((k - 1) * u)) / k
+    };
+  }
+// Evaluate primary anchor cusp point (u=0) of layer n embedded inside maxK
+function getLayerAnchor(n, maxK, time, altDir) {
+let pt = hypoPoint(n, 0);
+for (let m = n; m < maxK; m++) {
+const dir = (altDir && (m % 2 === 1)) ? -1 : 1;
+const theta = time * dir;
+const cosT = Math.cos(theta);
+const sinT = Math.sin(theta);
+const rx = pt.x * cosT - pt.y * sinT;
+const ry = pt.x * sinT + pt.y * cosT;
+pt = {
+x: (m * rx + Math.cos(-m * theta)) / (m + 1),
+y: (m * ry + Math.sin(-m * theta)) / (m + 1)
+};
+}
+return pt;
+}
+// Render background diagnostic corner HUD behind the hypocycloid
+function drawCornerDiagnostics(maxK, fixedR, time, liveColors) {
+const revFrac = ((time % (Math.PI * 2)) + (Math.PI * 2)) % (Math.PI * 2) / (Math.PI * 2);
+const spinPct = (revFrac * 100).toFixed(2);
+const deg360 = (revFrac * 360).toFixed(1);
+// Exact hypocycloid arc length: s_total = 8*(k-1)/k * R; s_cusp = s_total / k
+const totalArc = (8 * (maxK - 1) / maxK) * fixedR;
+const singleCuspArc = totalArc / maxK;
+const rolledDist = totalArc * revFrac;
+// Triangulate anchor points across all active nested layers n = 2..maxK
+const anchors = [];
+const radialSeq = [];
+const chordSeq = [];
+for (let n = 2; n <= maxK; n++) {
+const pt = getLayerAnchor(n, maxK, time, true);
+const wx = pt.x * fixedR;
+const wy = pt.y * fixedR;
+anchors.push({ n: n, x: wx, y: wy });
+const radDist = Math.sqrt(wx * wx + wy * wy);
+radialSeq.push("N" + n + ":" + radDist.toFixed(2));
+}
+for (let i = 0; i < anchors.length - 1; i++) {
+const dx = anchors[i + 1].x - anchors[i].x;
+const dy = anchors[i + 1].y - anchors[i].y;
+const chord = Math.sqrt(dx * dx + dy * dy);
+chordSeq.push(chord.toFixed(2));
+}
+// Draw subtle background telemetry lines in top-left & bottom-left corners
+ctx.save();
+ctx.font = "11px monospace";
+ctx.fillStyle = "rgba(180, 210, 230, 0.42)";
+const topLines = [
+"[DIAGNOSTIC TELEMETRY // BEHIND LAYER]",
+"CONSTRAINT R  : " + fixedR.toFixed(2) + " u | CUSPS (k): " + maxK,
+"1x CUSP ARC   : " + singleCuspArc.toFixed(3) + " u | 360 PERIM: " + totalArc.toFixed(3) + " u",
+"360 SPIN POS  : " + spinPct + "% (" + deg360 + " deg) | TRAVEL: " + rolledDist.toFixed(2) + " u"
+];
+topLines.forEach(function(line, idx) {
+ctx.fillText(line, 12, 18 + idx * 14);
+});
+// Bottom corner triangulation decimal sequence across nested spokes
+const botLines = [
+"RADIAL VECTOR : " + radialSeq.join(" | "),
+"TRIANGULATION : " + (chordSeq.length ? chordSeq.join("-") : "0.00")
+];
+botLines.forEach(function(line, idx) {
+ctx.fillText(line, 12, cv.height - 24 + idx * 14);
+});
+// Subtle faint triangulation web behind the main curves
+if (mode === "nested" && anchors.length > 1) {
+const cx = cv.width / 2;
+const cy = cv.height / 2;
+const drawScale = Math.min(185, fixedR);
+const ratio = drawScale / fixedR;
+ctx.strokeStyle = "rgba(255, 255, 255, 0.10)";
+ctx.setLineDash([3, 3]);
+ctx.beginPath();
+anchors.forEach(function(a, i) {
+const sx = cx + a.x * ratio;
+const sy = cy + a.y * ratio;
+if (i === 0) ctx.moveTo(sx, sy);
+else ctx.lineTo(sx, sy);
+});
+ctx.stroke();
+ctx.setLineDash([]);
+}
+ctx.restore();
+}
+function renderFrame() {
+updateLabels();
+const liveColors = computeLiveLanes();
+const maxK = parseInt(document.getElementById("cusps").value, 10);
+const fixedR = Math.max(50, Math.min(500, parseFloat(document.getElementById("fixed-R").value) || 180));
+const drawR = Math.min(185, fixedR);
+const cx = cv.width / 2;
+const cy = cv.height / 2;
+const time = (u16 / 65535) * Math.PI * 2; // Exact 1x 360-degree (2*PI) cycle across 0..65535
+// 1. Paint solid background
+ctx.fillStyle = liveColors[0];
+ctx.fillRect(0, 0, cv.width, cv.height);
+// 2. Render corner diagnostics & faint triangulation lines BEHIND the hypocycloid
+drawCornerDiagnostics(maxK, fixedR, time, liveColors);
+// 3. Draw active hypocycloid geometry on top
+if (mode === "nested") {
+const steps = 200;
+for (let n = 2; n <= maxK; n++) {
+const col = liveColors[((n - 2) % 4) + 1];
+ctx.strokeStyle = col;
+ctx.lineWidth = (n === 2) ? 2.8 : 1.7;
+ctx.beginPath();
+for (let s = 0; s <= steps; s++) {
+const u = (s / steps) * Math.PI * 2;
+let pt = hypoPoint(n, u);
+for (let m = n; m < maxK; m++) {
+const dir = (m % 2 === 1) ? -1 : 1;
+const theta = time * dir;
+const cosT = Math.cos(theta);
+const sinT = Math.sin(theta);
+const rx = pt.x * cosT - pt.y * sinT;
+const ry = pt.x * sinT + pt.y * cosT;
+pt = {
+x: (m * rx + Math.cos(-m * theta)) / (m + 1),
+y: (m * ry + Math.sin(-m * theta)) / (m + 1)
+};
+}
+const px = cx + pt.x * drawR;
+const py = cy + pt.y * drawR;
+if (s === 0) ctx.moveTo(px, py);
+else ctx.lineTo(px, py);
+}
+ctx.closePath();
+ctx.stroke();
+}
+} else {
+const r = drawR / maxK;
+const diff = drawR - r;
+const gx = cx + diff * Math.cos(time);
+const gy = cy + diff * Math.sin(time);
+const px = gx + r * Math.cos(((drawR - r) / r) * time);
+const py = gy - r * Math.sin(((drawR - r) / r) * time);
+if (wikiTrail.length < 480) wikiTrail.push({ x: px, y: py });
+ctx.strokeStyle = "rgba(255,255,255,0.2)";
+ctx.beginPath();
+ctx.arc(cx, cy, drawR, 0, Math.PI * 2);
+ctx.stroke();
+ctx.strokeStyle = liveColors[3];
+ctx.lineWidth = 2.2;
+ctx.beginPath();
+for (let i = 0; i < wikiTrail.length; i++) {
+if (i === 0) ctx.moveTo(wikiTrail[i].x, wikiTrail[i].y);
+else ctx.lineTo(wikiTrail[i].x, wikiTrail[i].y);
+}
+ctx.stroke();
+ctx.strokeStyle = liveColors[2];
+ctx.beginPath();
+ctx.arc(gx, gy, r, 0, Math.PI * 2);
+ctx.stroke();
+ctx.strokeStyle = liveColors[4];
+ctx.beginPath();
+ctx.moveTo(gx, gy);
+ctx.lineTo(px, py);
+ctx.stroke();
+}
+}
+function loop() {
+requestAnimationFrame(loop);
+if (!running) return;
+const stepSize = parseInt(document.getElementById("spd").value, 10);
+u16 = (u16 + stepSize) & 0xFFFF;
+document.getElementById("u16-sl").value = u16;
+renderFrame();
+}
+applyPreset();
+loop();
+</script>
+</body>
+</html>
