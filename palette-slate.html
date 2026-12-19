@@ -196,8 +196,11 @@
         const freq = ROPES[idx][0];
         const offset = ROPES[idx][1];
         const amp = ROPES[idx][2];
-        const swing = Math.sin(phaseRad * freq + offset);
-        const velocity = Math.cos(phaseRad * freq + offset);
+        // Zero displacement at slider 0 so presets stay exact until you pull the rope
+        const pull = Math.sin(phaseRad);
+        const swing = pull * Math.sin(phaseRad * freq + offset);
+        const velocity = pull * Math.cos(phaseRad * freq + offset);
+
 
         nh = ((base.h + (swing * amp) + stepRule) % 360 + 360) % 360;
         const chromaBoost = ((idx >= 2) ? pop * 1.15 : pop * 0.45) + (velocity * 12);
