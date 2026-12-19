@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="US-ASCII">
+  <title>Slate - Dual-Mode Hypocycloid &amp; Baez/Egan Nested Roll (k=2..10)</title>
+  <style>
+    body { margin: 0; background: #060a0d; color: #c9d1d9; font: 12px monospace; padding: 16px; }
+    .box { max-width: 940px; margin: 0 auto; border: 1px solid #30363d; background: #0d1117; padding: 14px; }
+    .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #30363d; padding-bottom: 8px; margin-bottom: 12px; }
+    h1 { margin: 0; font-size: 14px; color: #00d8ff; }
+    .grid { display: grid; grid-template-columns: 310px 1fr; gap: 14px; }
+    .panel { border: 1px solid #30363d; background: #161b22; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+    label { display: flex; flex-direction: column; gap: 4px; }
+    input[type="range"] { width: 100%; accent-color: #00d8ff; }
+    select, button {
+      background: #21262d; color: #c9d1d9; border: 1px solid #30363d;
+      padding: 6px 8px; font: 12px monospace; cursor: pointer;
+    }
+    button:hover { border-color: #00d8ff; }
+    button.mode-btn { background: #15667A; color: #FAE842; border-color: #FAE842; font-weight: bold; }
+    .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    canvas { width: 100%; height: 500px; background: #060a0d; border: 1px solid #30363d; display: block; }
+    .formula { background: #060a0d; border: 1px solid #30363d; padding: 8px; color: #fae842; line-height: 1.4; }
+    .swatches { display: flex; gap: 4px; height: 22px; }
+    .swatches div { flex: 1; border: 1px solid #30363d; }
+  </style>
+</head>
+<body>
+<div class="box">
+  <div class="hdr">
+    <h1>[SLATE HYPOCYCLOID] Dual-Mode: Wiki Rolling Gears vs. Baez/Egan Nested (k=2..10)</h1>
+    <span id="status">RUNNING</span>
+  </div>
+
+  <div class="grid">
+    <div class="panel">
+      <button type="button" class="mode-btn" id="mode-btn" onclick="switchMode()">
+        MODE: BAEZ/EGAN NESTED ROLL (k=2..10)
+      </button>
+
+      <label>Palette Preset:
+        <select id="preset" onchange="applyPreset()">
+          <option value="cyangrid">Cyan Grid (5 Colors)</option>
+          <option value="oracle">Oracle / MySQL (5 Colors)</option>
+          <option value="ghostmagnet">Ghost + Dream Magnet (5 Colors)</option>
+          <option value="halcyon">Halcyon 119408 (5 Colors)</option>
+          <option value="elemental">Elemental (5 Colors)</option>
+        </select>
+      </label>
+
+      <div class="swatches" id="swatch-bar"></div>
+
+      <label>Max Cusps (k = 2 to 10): <span id="v-k">10 (Decoid)</span>
+        <input id="cusps" type="range" min="2" max="10" step="1" value="10" oninput="resetTrace()">
+      </label>
+
+      <label>Outer Scale Radius (R): <span id="v-R">210</span>
+        <input id="rad-R" type="range" min="90" max="230" value="210" oninput="resetTrace()">
+      </label>
+
+      <label>Roll Speed: <span id="v-spd">0.02</span>
+        <input id="spd" type="range" min="1" max="10" value="2" oninput="updateLabels()">
+      </label>
+
+      <label style="flex-direction:row; align-items:center; gap:6px;">
+        <input id="alt-dir" type="checkbox" checked> Alternate Spin Direction (Egan Movie 2)
+      </label>
+
+      <div class="btn-row">
+        <button type="button" onclick="togglePlay()" id="play-btn">Pause</button>
+        <button type="button" onclick="resetTrace()">Clear &amp; Redraw</button>
+      </div>
+
+      <div class="formula" id="formula-box">
+        Baez / Egan SU(n) -&gt; SU(n+1) Nest:<br>
+        z_n(t) = (n-1)e^(it) + e^(-i(n-1)t)<br>
+        Each n-cusp rolls inside (n+1)-cusp!
+      </div>
+    </div>
+
+    <canvas id="cv" width="600" height="500"></canvas>
+  </div>
+</div>
+
+<script>
+  const PALETTES = {
+    cyangrid:    ["#060A0D", "#3E1A07", "#0B6E82", "#00D8FF", "#F26419"],
+    oracle:      ["#0A0A15", "#111527", "#15667A", "#E9331C", "#FAE842"],
+    ghostmagnet: ["#120E1A", "#261C38", "#2B8A9E", "#C93B5B", "#E8C168"],
+    halcyon:     ["#1B2B34", "#2B5B6C", "#4FA3A5", "#D98A3C", "#F2C572"],
+    elemental:   ["#1E1914", "#5C3D28", "#184E68", "#1EC8E8", "#F2B738"]
+  };
+
+  const CUSP_NAMES = {
+    2: "2 (Tusi Line)",
+    3: "3 (Deltoid)",
+    4: "4 (Astroid)",
+    5: "5 (Pentoid)",
+    6: "6 (Hexoid)",
+    7: "7 (Heptoid)",
+    8: "8 (Octoid)",
+    9: "9 (Nonoid)",
+    10: "10 (Decoid)"
+  };
+
+  const cv = document.getElementById("cv");
+  const ctx = cv.getContext("2d");
+  let activeColors = PALETTES.cyangrid.slice();
+  let mode = "nested"; // "nested" (Baez/Egan k=2..10) or "wiki" (Single Rolling Wheel d=r)
+  let t = 0;
+  let running = true;
+  let wikiTrail = [];
+
+  function switchMode() {
+    mode = (mode === "nested") ? "wiki" : "nested";
+    document.getElementById("mode-btn").textContent = (mode === "nested")
+      ? "MODE: BAEZ/EGAN NESTED ROLL (k=2..10)"
+      : "MODE: WIKI ROLLING GEAR (d = r)";
+    document.getElementById("formula-box").innerHTML = (mode === "nested")
+      ? "Baez / Egan SU(n) -&gt; SU(n+1) Nest:<br>z_n(t) = (n-1)e^(it) + e^(-i(n-1)t)<br>Each n-cusp rolls inside (n+1)-cusp!"
+      : "Wikipedia Introvert Lock (d = r):<br>x(t) = (R-r)cos(t) + r*cos(((R-r)/r)t)<br>y(t) = (R-r)sin(t) - r*sin(((R-r)/r)t)";
+    resetTrace();
+  }
+
+  function updateLabels() {
+    const k = parseInt(document.getElementById("cusps").value, 10);
+    document.getElementById("v-k").textContent = CUSP_NAMES[k] || k;
+    document.getElementById("v-R").textContent = document.getElementById("rad-R").value;
+    document.getElementById("v-spd").textContent = (parseInt(document.getElementById("spd").value, 10) / 100).toFixed(2);
+  }
+
+  function applyPreset() {
+    const key = document.getElementById("preset").value;
+    activeColors = PALETTES[key].slice();
+    const bar = document.getElementById("swatch-bar");
+    bar.innerHTML = "";
+    activeColors.forEach(function(hex) {
+      const d = document.createElement("div");
+      d.style.background = hex;
+      d.title = hex;
+      bar.appendChild(d);
+    });
+    resetTrace();
+  }
+
+  function resetTrace() {
+    updateLabels();
+    t = 0;
+    wikiTrail = [];
+  }
+
+  function togglePlay() {
+    running = !running;
+    document.getElementById("play-btn").textContent = running ? "Pause" : "Play";
+    document.getElementById("status").textContent = running ? "RUNNING" : "PAUSED";
+  }
+
+  // Helper: evaluate standard k-cusp hypocycloid point at parameter u
+  // Trace theorem radius = k, so divide by k to normalize outer radius to 1.0
+  function hypoPoint(k, u) {
+    const x = ((k - 1) * Math.cos(u) + Math.cos((k - 1) * u)) / k;
+    const y = ((k - 1) * Math.sin(u) - Math.sin((k - 1) * u)) / k;
+    return { x: x, y: y };
+  }
+
+  // Recursive Baez/Egan embedding: embeds n-cusp curve inside (n+1)-cusp up to maxK
+  function drawBaezNested(maxK, baseR, time, altDir) {
+    const cx = cv.width / 2;
+    const cy = cv.height / 2;
+    const steps = 240;
+
+    // Draw every layer from n = 2 (Tusi line) up to maxK (up to 10 cusps)
+    for (let n = 2; n <= maxK; n++) {
+      const col = activeColors[((n - 2) % (activeColors.length - 1)) + 1];
+      ctx.strokeStyle = col;
+      ctx.lineWidth = (n === maxK) ? 2.2 : 1.5;
+      ctx.beginPath();
+
+      for (let s = 0; s <= steps; s++) {
+        const u = (s / steps) * Math.PI * 2;
+        // Start on normalized n-cusp hypocycloid
+        let pt = hypoPoint(n, u);
+
+        // Apply successive SU(m) -> SU(m+1) rolling transformations from m = n up to maxK - 1
+        for (let m = n; m < maxK; m++) {
+          const dir = (altDir && (m % 2 === 1)) ? -1 : 1;
+          const theta = time * dir;
+          // f(theta, z) = (m * exp(i*theta)*z + exp(-i*m*theta)) / (m + 1)
+          const cosT = Math.cos(theta);
+          const sinT = Math.sin(theta);
+          const rx = pt.x * cosT - pt.y * sinT;
+          const ry = pt.x * sinT + pt.y * cosT;
+
+          pt = {
+            x: (m * rx + Math.cos(-m * theta)) / (m + 1),
+            y: (m * ry + Math.sin(-m * theta)) / (m + 1)
+          };
+        }
+
+        const px = cx + pt.x * baseR;
+        const py = cy + pt.y * baseR;
+        if (s === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    }
+  }
+
+  function drawWikiRolling(kRatio, R, time) {
+    const cx = cv.width / 2;
+    const cy = cv.height / 2;
+    const r = R / kRatio;
+    const diff = R - r;
+
+    const gx = cx + diff * Math.cos(time);
+    const gy = cy + diff * Math.sin(time);
+    const px = gx + r * Math.cos(((R - r) / r) * time);
+    const py = gy - r * Math.sin(((R - r) / r) * time);
+
+    if (wikiTrail.length < 500) wikiTrail.push({ x: px, y: py });
+
+    // Outer stationary ring
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.2)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Traced hypocycloid curve
+    ctx.strokeStyle = activeColors[3];
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let i = 0; i < wikiTrail.length; i++) {
+      if (i === 0) ctx.moveTo(wikiTrail[i].x, wikiTrail[i].y);
+      else ctx.lineTo(wikiTrail[i].x, wikiTrail[i].y);
+    }
+    ctx.stroke();
+
+    // Rolling inner circle & spoke
+    ctx.strokeStyle = activeColors[2];
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(gx, gy, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = activeColors[4];
+    ctx.beginPath();
+    ctx.moveTo(gx, gy);
+    ctx.lineTo(px, py);
+    ctx.stroke();
+
+    ctx.fillStyle = activeColors[4];
+    ctx.beginPath();
+    ctx.arc(px, py, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function step() {
+    requestAnimationFrame(step);
+    if (!running) return;
+
+    const maxK = parseInt(document.getElementById("cusps").value, 10);
+    const baseR = parseFloat(document.getElementById("rad-R").value);
+    const dt = parseInt(document.getElementById("spd").value, 10) / 100;
+    const altDir = document.getElementById("alt-dir").checked;
+
+    ctx.fillStyle = activeColors[0];
+    ctx.fillRect(0, 0, cv.width, cv.height);
+if (mode === "nested") {
+drawBaezNested(maxK, baseR, t, altDir);
+} else {
+drawWikiRolling(maxK, baseR, t);
+}
+t += dt;
+}
+applyPreset();
+step();
+</script>
+</body>
+</html>
