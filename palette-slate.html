@@ -8,19 +8,20 @@
     .box { max-width: 900px; margin: 0 auto; border: 1px solid #30363d; background: #161b22; padding: 14px; }
     h1 { margin: 0 0 6px; font-size: 15px; color: #58a6ff; }
     .sub { color: #8b949e; margin-bottom: 12px; }
-    .bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; background: #0d1117; padding: 8px; border: 1px solid #30363d; }
+    .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; background: #0d1117; padding: 8px; border: 1px solid #30363d; }
     label.btn, button, select {
       background: #21262d; color: #c9d1d9; border: 1px solid #30363d;
-      padding: 5px 10px; font: 12px monospace; cursor: pointer;}
-    .hold-btn { width: 100%; margin-top: 6px; padding: 4px; font-weight: bold; }
-    .hold-btn.locked { background: #15667A; color: #FAE842; border-color: #FAE842; }
-    .chain-box { margin-top: 12px; background: #0d1117; border: 1px solid #30363d; padding: 8px; color: #3fb950; }
+      padding: 5px 10px; font: 12px monospace; cursor: pointer;
+    }
     label.btn:hover, button:hover { border-color: #58a6ff; }
     input[type="file"] { display: none; }
-    .swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }
+    .swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 10px; }
     .card { border: 1px solid #30363d; background: #0d1117; overflow: hidden; }
-    .swatch { height: 110px; transition: background-color 0.08s linear; }
+    .swatch { height: 105px; transition: background-color 0.08s linear; }
     .meta { padding: 8px; line-height: 1.45; }
+    .hold-btn { width: 100%; margin-top: 6px; padding: 4px; font-weight: bold; }
+    .hold-btn.locked { background: #15667A; color: #FAE842; border-color: #FAE842; }
+    .chain-box { margin-bottom: 12px; background: #0d1117; border: 1px solid #30363d; padding: 8px; color: #3fb950; }
     .eq { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; background: #0d1117; padding: 12px; border: 1px solid #30363d; }
     .eq label { display: flex; flex-direction: column; gap: 6px; }
     input[type="range"] { width: 100%; accent-color: #58a6ff; }
@@ -28,17 +29,17 @@
 </head>
 <body>
 <div class="box">
-  <h1>[SLATE PALETTE] Harmonic Hex Equalizer &amp; Image Color Vector</h1>
-  <div class="sub">Inspired by COLOURlovers Heaven-Dreams | Perceptual HSL Harmony + Readable Color Naming</div>
+  <h1>[SLATE PALETTE] Harmonic Hex Equalizer &amp; Fruit-Machine Hold</h1>
+  <div class="sub">COLOURlovers Presets + Perceptual HSL Harmony + Hold Lock Hex Chain</div>
 
-    <div class="bar">
+  <div class="bar">
     <button type="button" onclick="setPreset('heaven')">Heaven-Dreams</button>
     <button type="button" onclick="setPreset('odark')">O- (Dark Nature)</button>
     <button type="button" onclick="setPreset('ghost')">Chinese-Ghost-Story</button>
     <button type="button" onclick="setPreset('halcyon')">Halcyon (119408)</button>
     <button type="button" onclick="setPreset('elemental')">Elemental</button>
     <button type="button" onclick="setPreset('oracle')">Oracle</button>
-    <button type="button" onclick="randomHarmony()">Random Seed</button>
+    <button type="button" onclick="randomHarmony()">Spin Unlocked</button>
     <label class="btn">Auto-Pick Image<input id="img-pick" type="file" accept="image/png,image/jpeg,image/webp"></label>
     <select id="rule" onchange="updatePalette()">
       <option value="0">Harmony: Locked (0 deg)</option>
@@ -49,12 +50,13 @@
   </div>
 
   <div class="swatches" id="swatches"></div>
+  <div class="chain-box" id="locked-chain">LOCKED HEX CHAIN: None held yet (click HOLD on any swatch)</div>
 
   <div class="eq">
     <label>Hue Sweep: <span id="val-h">0 deg</span>
       <input id="sl-h" type="range" min="-180" max="180" value="0" oninput="updatePalette()">
     </label>
-    <label>Vivid Pop Lift (Chroma + Contrast): <span id="val-p">0%</span>
+    <label>Vivid Pop Lift (Chroma + Contrast): <span id="val-p">15%</span>
       <input id="sl-p" type="range" min="-40" max="60" value="15" oninput="updatePalette()">
     </label>
     <label>Shadow / Highlight Balance: <span id="val-l">0%</span>
@@ -62,7 +64,6 @@
     </label>
   </div>
 
-  <!-- Live Element Plus / Vue-Style Token Preview -->
   <div id="el-preview" style="margin-top:14px; padding:14px; border:1px solid #30363d; border-radius:4px;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
       <strong id="el-title">[ELEMENT+ TOKEN PREVIEW] Live Theme Mapping</strong>
@@ -74,7 +75,7 @@
     <button id="el-btn1" type="button" style="border:none; padding:6px 12px; font-weight:bold; margin-right:6px;">Primary Action</button>
     <button id="el-btn2" type="button" style="border:none; padding:6px 12px; font-weight:bold;">Secondary Pop</button>
   </div>
-  <div class="chain-box" id="locked-chain">LOCKED HEX CHAIN: None held yet (click HOLD on any swatch)</div>
+</div>
 
 <script>
   const PRESETS = {
@@ -86,16 +87,10 @@
     oracle:    ["#0A0A15", "#111527", "#15667A", "#E9331C", "#FAE842"]
   };
 
-  let baseHex = PRESETS.ghost.slice();
-  let currentOutput = [];
   let baseHex = PRESETS.oracle.slice();
   let held = [false, false, false, false, false];
+  let displayedHex = PRESETS.oracle.slice();
   let currentOutput = [];
-
-  function toggleHold(idx) {
-    held[idx] = !held[idx];
-    updatePalette();
-  }
 
   function hexToHsl(hex) {
     const clean = hex.replace("#", "");
@@ -148,6 +143,15 @@
     return tone + " " + family;
   }
 
+  function toggleHold(idx) {
+    if (!held[idx]) {
+      // Lock the exact currently displayed shade into baseHex
+      baseHex[idx] = displayedHex[idx];
+    }
+    held[idx] = !held[idx];
+    updatePalette();
+  }
+
   function updatePalette() {
     const dh = parseInt(document.getElementById("sl-h").value, 10);
     const pop = parseInt(document.getElementById("sl-p").value, 10);
@@ -169,7 +173,6 @@
       let outHex, nh, ns, nl;
 
       if (isHeld) {
-        // Freeze held reel exactly as locked
         outHex = hex;
         const hObj = hexToHsl(outHex);
         nh = hObj.h; ns = hObj.s; nl = hObj.l;
@@ -185,6 +188,7 @@
         outHex = hslToHex(nh, ns, nl);
       }
 
+      displayedHex[idx] = outHex;
       const label = describeColor(nh, ns, nl);
       liveColors.push(outHex);
       currentOutput.push(
@@ -201,70 +205,78 @@
       host.appendChild(card);
     });
 
-    // Generate unbroken hex chain strictly from locked swatches
     document.getElementById("locked-chain").textContent = lockedOnly.length
       ? "LOCKED HEX CHAIN (" + lockedOnly.length + "/5): " + lockedOnly.join("-")
       : "LOCKED HEX CHAIN: None held yet (click HOLD on any swatch)";
 
-    // Update Element Plus preview panel
     const box = document.getElementById("el-preview");
     const isDark = hexToHsl(liveColors[0]).l < 50;
-    box.style.background = liveColors[1];
-    box.style.borderColor = liveColors[2];
-    box.style.color = isDark ? "#F0F4F8" : "#14181F";
-    document.getElementById("el-badge").style.background = liveColors[3];
-    document.getElementById("el-badge").style.color = "#111111";
-    document.getElementById("el-btn1").style.background = liveColors[2];
-    document.getElementById("el-btn1").style.color = "#ffffff";
-    document.getElementById("el-btn2").style.background = liveColors[4];
-    document.getElementById("el-btn2").style.color = "#111111";
-  }
-
-  function randomHarmony() {
-    const seed = Math.floor(Math.random() * 360);
-    const fresh = [
-      hslToHex(seed, 28, 14),
-      hslToHex(seed + 15, 34, 24),
-      hslToHex(seed + 160, 68, 44),
-      hslToHex(seed + 340, 74, 52),
-      hslToHex(seed + 45, 80, 60)
-    ];
-    // Only spin reels that are NOT held
-    baseHex = baseHex.map(function(cur, idx) {
-      return held[idx] ? cur : fresh[idx];
-    });
-    updatePalette();
-  }
-
-  document.getElementById("img-pick").addEventListener("change", function(e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    const img = new Image();
-    img.onload = function() {
-      const c = document.createElement("canvas");
-      c.width = 50; c.height = 50;
-      const ctx = c.getContext("2d");
-      ctx.drawImage(img, 0, 0, 50, 50);
-      const pts = [[10, 10], [40, 10], [25, 25], [10, 40], [40, 40]];
-      baseHex = pts.map(function(pt) {
-        const d = ctx.getImageData(pt[0], pt[1], 1, 1).data;
-        const h = function(n) { return n.toString(16).toUpperCase().padStart(2, "0"); };
-        return "#" + h(d[0]) + h(d[1]) + h(d[2]);
-      });
-      updatePalette();
-    };
-    img.src = URL.createObjectURL(file);
-  });
-
-  function exportPalette() {
-    const txt = "# SLATE PALETTE + ELEMENT+ TOKENS (STRICT 7-BIT ASCII)\n" + currentOutput.join("\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([txt], { type: "text/plain;charset=us-ascii" }));
-    a.download = "PALETTE_7BIT.TXT";
-    a.click();
-  }
-
-  setPreset("ghost");
+box.style.background = liveColors[1];
+box.style.borderColor = liveColors[2];
+box.style.color = isDark ? "#F0F4F8" : "#14181F";
+document.getElementById("el-badge").style.background = liveColors[3];
+document.getElementById("el-badge").style.color = "#111111";
+document.getElementById("el-btn1").style.background = liveColors[2];
+document.getElementById("el-btn1").style.color = "#ffffff";
+document.getElementById("el-btn2").style.background = liveColors[4];
+document.getElementById("el-btn2").style.color = "#111111";
+}
+function setPreset(name) {
+const p = PRESETS[name];
+if (!p) return;
+baseHex = baseHex.map(function(cur, idx) {
+return held[idx] ? cur : p[idx];
+});
+document.getElementById("sl-h").value = 0;
+document.getElementById("sl-p").value = 15;
+document.getElementById("sl-l").value = 0;
+document.getElementById("rule").value = "0";
+updatePalette();
+}
+function randomHarmony() {
+const seed = Math.floor(Math.random() * 360);
+const fresh = [
+hslToHex(seed, 28, 14),
+hslToHex(seed + 15, 34, 24),
+hslToHex(seed + 160, 68, 44),
+hslToHex(seed + 340, 74, 52),
+hslToHex(seed + 45, 80, 60)
+];
+baseHex = baseHex.map(function(cur, idx) {
+return held[idx] ? cur : fresh[idx];
+});
+updatePalette();
+}
+document.getElementById("img-pick").addEventListener("change", function(e) {
+const file = e.target.files[0];
+if (!file) return;
+const img = new Image();
+img.onload = function() {
+const c = document.createElement("canvas");
+c.width = 50; c.height = 50;
+const ctx = c.getContext("2d");
+ctx.drawImage(img, 0, 0, 50, 50);
+const pts = [[10, 10], [40, 10], [25, 25], [10, 40], [40, 40]];
+const sampled = pts.map(function(pt) {
+const d = ctx.getImageData(pt[0], pt[1], 1, 1).data;
+const h = function(n) { return n.toString(16).toUpperCase().padStart(2, "0"); };
+return "#" + h(d[0]) + h(d[1]) + h(d[2]);
+});
+baseHex = baseHex.map(function(cur, idx) {
+return held[idx] ? cur : sampled[idx];
+});
+updatePalette();
+};
+img.src = URL.createObjectURL(file);
+});
+function exportPalette() {
+const txt = "# SLATE PALETTE + ELEMENT+ TOKENS (STRICT 7-BIT ASCII)\n" + currentOutput.join("\n");
+const a = document.createElement("a");
+a.href = URL.createObjectURL(new Blob([txt], { type: "text/plain;charset=us-ascii" }));
+a.download = "PALETTE_7BIT.TXT";
+a.click();
+}
+setPreset("oracle");
 </script>
 </body>
 </html>
