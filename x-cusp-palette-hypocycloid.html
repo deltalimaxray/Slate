@@ -33,6 +33,30 @@
   <div class="hdr">
     <h1>[SLATE 16-BIT GAUGE] Nested Hypocycloid &amp; Corner Triangulation Telemetry</h1>
     <span id="status">AUTO-ROLL</span>
+      <!-- Unconstrained 15/25/32-Decimal Spool & 1:x Ratio Calculator -->
+  <div style="margin-top:14px; border:1px solid #30363d; background:#161b22; padding:12px;">
+    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
+      <strong style="color:#00d8ff;">[YARN SPOOL CALCULATOR]</strong>
+      <label style="flex-direction:row; align-items:center; gap:5px;">
+        Decimal Places:
+        <select id="dec-prec" onchange="renderFrame()">
+          <option value="15">15 Digits</option>
+          <option value="25">25 Digits</option>
+          <option value="32" selected>32 Digits</option>
+        </select>
+      </label>
+      <label style="flex-direction:row; align-items:center; gap:5px;">
+        Spool Length (Unconstrained):
+        <input id="spool-len" type="text" value="1000" maxlength="24" style="width:110px; background:#21262d; color:#fae842; border:1px solid #30363d; padding:4px 6px; font:12px monospace;" oninput="renderFrame()">
+      </label>
+      <label style="flex-direction:row; align-items:center; gap:5px;">
+        Containment Ratio (1 : x):
+        <input id="ratio-x" type="number" min="1" max="100000" step="1" value="12" style="width:75px; background:#21262d; color:#c9d1d9; border:1px solid #30363d; padding:4px 6px; font:12px monospace;" oninput="renderFrame()">
+      </label>
+      <button type="button" onclick="exportSpoolDat()">Export Spool .DAT</button>
+    </div>
+    <pre id="spool-out" style="margin:0; background:#060a0d; border:1px solid #30363d; padding:10px; color:#3fb950; overflow-x:auto; line-height:1.45;"></pre>
+  </div>
   </div>
 
   <div class="grid">
@@ -417,6 +441,78 @@ const stepSize = parseInt(document.getElementById("spd").value, 10);
 u16 = (u16 + stepSize) & 0xFFFF;
 document.getElementById("u16-sl").value = u16;
 renderFrame();
+  let lastSpoolText = "";
+
+  // Format a numerator/denominator BigInt fraction to exact 15, 25, or 32 decimal digits
+  function bigDiv(num, den, digits) {
+    const scale = 10n ** BigInt(digits);
+    const scaled = (num * scale) / den;
+    const sign = scaled < 0n ? "-" : "";
+    const absVal = scaled < 0n ? -scaled : scaled;
+    const str = absVal.toString().padStart(digits + 1, "0");
+    const intPart = str.slice(0, str.length - digits);
+    const fracPart = str.slice(str.length - digits);
+    return sign + intPart + "." + fracPart;
+  }
+
+  // Parse decimal text input cleanly into scaled BigInt (10^18 fixed-point)
+  function parseDecimalBig(str) {
+    const clean = (str || "0").replace(/[^0-9.]/g, "");
+    const parts = clean.split(".");
+    const whole = BigInt(parts[0] || "0");
+    const fracStr = (parts[1] || "").padEnd(18, "0").slice(0, 18);
+    return whole * (10n ** 18n) + BigInt(fracStr || "0");
+  }
+
+  function updateSpoolBox(maxK, time) {
+    const prec = parseInt(document.getElementById("dec-prec").value, 10) || 32;
+    const spoolInput = document.getElementById("spool-len").value;
+    const ratioX = BigInt(Math.max(1, parseInt(document.getElementById("ratio-x").value, 10) || 1));
+
+    const spoolScaled = parseDecimalBig(spoolInput); // 10^18 scaled
+    const containedScaled = spoolScaled / ratioX;    // 1 : x contained spool length
+    const unitScale = 10n ** 18n;
+
+    const revFrac = (((time % (Math.PI * 2)) + (Math.PI * 2)) % (Math.PI * 2)) / (Math.PI * 2);
+    const revScaled = BigInt(Math.round(revFrac * 1e15));
+    const revDen = 1000000000000000n;
+
+    const lines = [
+      "# SPOOL TELEMETRY (" + prec + " DECIMAL PRECISION | RATIO 1:" + ratioX.toString() + " | CYCLE: " + (revFrac * 100).toFixed(4) + "%)",
+      "RAW_SPOOL_LEN   : " + bigDiv(spoolScaled, unitScale, prec),
+      "CONTAINED (1:" + ratioX.toString() + ") : " + bigDiv(containedScaled, unitScale, prec),
+      "----------------------------------------------------------------------------------------"
+    ];
+
+    // Calculate each cusp layer k = 2..10 without locking the visual R
+    for (let k = 2; k <= 10; k++) {
+      const kBig = BigInt(k);
+      // Hypocycloid 360 perimeter fraction of R: 8*(k-1)/k; single cusp: 8*(k-1)/k^2
+      // Map contained spool length across k cusps and current cycle %
+      const perCuspNum = containedScaled * 8n * (kBig - 1n);
+      const perCuspDen = unitScale * kBig * kBig;
+      const activeArcNum = perCuspNum * kBig * revScaled;
+      const activeArcDen = perCuspDen * revDen;
+
+      const tag = (k <= maxK) ? "[ACTIVE k=" + String(k).padStart(2, "0") + "]" : "[IDLE   k=" + String(k).padStart(2, "0") + "]";
+      lines.push(
+        tag + " CUSP_LEN: " + bigDiv(perCuspNum, perCuspDen, prec) +
+        " | CYCLE_ARC: " + bigDiv(activeArcNum, activeArcDen, prec)
+      );
+    }
+
+    lastSpoolText = lines.join("\n");
+    document.getElementById("spool-out").textContent = lastSpoolText;
+  }
+
+  function exportSpoolDat() {
+    if (!lastSpoolText) return;
+    const blob = new Blob([lastSpoolText], { type: "text/plain;charset=us-ascii" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "SPOOL_PRECISION.DAT";
+    a.click();
+  }
 }
 applyPreset();
 loop();
