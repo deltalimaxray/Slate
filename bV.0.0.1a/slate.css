@@ -1,6 +1,14 @@
 body { margin: 0; background: #0a0d10; color: #c9d1d9; font: 12px monospace; padding: 16px; }
 .box { max-width: 960px; margin: 0 auto; border: 1px solid #30363d; background: #0d1117; padding: 14px; }
 .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #30363d; padding-bottom: 8px; margin-bottom: 12px; }
+.gate-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border: 1px solid #30363d; background: #161b22; font-weight: bold; }
+.lamp { width: 9px; height: 9px; border-radius: 50%; background: #ffbe29; }
+.gate-pill.amber { border-color: #ffbe29; color: #ffbe29; }
+.gate-pill.amber .lamp { background: #ffbe29; }
+.gate-pill.green { border-color: #3fb950; color: #3fb950; }
+.gate-pill.green .lamp { background: #3fb950; }
+.gate-pill.red { border-color: #f85149; color: #f85149; }
+.gate-pill.red .lamp { background: #f85149; }
 h1 { margin: 0; font-size: 14px; color: #ffbe29; }
 .grid-6 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
 .card { border: 1px solid #30363d; background: #161b22; padding: 10px; }
