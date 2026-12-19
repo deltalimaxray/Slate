@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="US-ASCII">
+  <!--
+  ==============================================================================
+  SLATE 3D ATOMIC NUCLEUS & ELECTRON SHELL INFINITY VISUALIZER (7-BIT ASCII)
+  ==============================================================================
+  Architects : Leashan David & Zeushan Leashan [Leashan Int.]
+  Concept    : 3D Figure-Eight Electron Shells + Web Audio Nucleus Synthesizer
+               Built with Google AI (Strict US-ASCII 0-127 | Zero Dependencies)
+  ==============================================================================
+  -->
+  <title>Slate 3D - Nucleus &amp; Electron Shell Infinity Audio</title>
+  <style>
+    body { margin: 0; background: #06090d; color: #c9d1d9; font: 12px monospace; padding: 16px; }
+    .box { max-width: 960px; margin: 0 auto; border: 1px solid #30363d; background: #0d1117; padding: 14px; }
+    .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #30363d; padding-bottom: 8px; margin-bottom: 10px; }
+    h1 { margin: 0; font-size: 14px; color: #ffbe29; }
+    .bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; background: #161b22; padding: 8px; border: 1px solid #30363d; }
+    select, button {
+      background: #21262d; color: #c9d1d9; border: 1px solid #30363d;
+      padding: 5px 10px; font: 12px monospace; cursor: pointer;
+    }
+    button:hover { border-color: #00d8ff; }
+    button.audio-on { background: #00534e; color: #ffbe29; border-color: #ffbe29; font-weight: bold; }
+    canvas { width: 100%; height: 500px; background: #06090d; border: 1px solid #30363d; display: block; cursor: grab; }
+    canvas:active { cursor: grabbing; }
+    .info { margin-top: 8px; display: flex; justify-content: space-between; color: #8b949e; flex-wrap: wrap; gap: 8px; }
+  </style>
+</head>
+<body>
+<div class="box">
+  <div class="hdr">
+    <h1>[SLATE 3D ATOMIC] Central Nucleus &amp; Electron Shell Infinity Orbits</h1>
+    <span id="stat">SHELLS: K(2) L(8) M(6) = 16 ELECTRONS</span>
+  </div>
+
+  <div class="bar">
+    <label>Electron Shell Config:
+      <select id="shell-cfg" onchange="buildElectrons()">
+        <option value="2">Shell K Only (2 Electrons)</option>
+        <option value="10">Shells K + L (10 Electrons)</option>
+        <option value="16" selected>Shells K + L + M (16 Electrons)</option>
+        <option value="18">Full Argon Shell K + L + M (18 Electrons)</option>
+      </select>
+    </label>
+
+    <label>Nucleus Radius:
+      <select id="nuc-size">
+        <option value="26">Compact (26px)</option>
+        <option value="38" selected>Standard Core (38px)</option>
+        <option value="52">Large Core (52px)</option>
+      </select>
+    </label>
+
+    <button type="button" id="audio-btn" onclick="toggleAudio()">Enable Audio on Ball</button>
+    <button type="button" onclick="resetCamera()">Reset 3D View</button>
+  </div>
+
+  <canvas id="cv" width="920" height="500"></canvas>
+
+  <div class="info">
+    <span>DRAG CANVAS: Rotate 3D Shells | CLICK CENTER BALL: Trigger Nucleus Chord</span>
+    <span id="audio-log">AUDIO: MUTED (Click Enable Audio on Ball)</span>
+  </div>
+</div>
+
+<script>
+  const cv = document.getElementById("cv");
+  const ctx = cv.getContext("2d");
+
+  // Shell definitions: [name, maxCount, radiusScale, tiltX, tiltZ, color]
+  const SHELL_SPECS = [
+    { name: "K", cap: 2,  rad: 135, tiltX:  0.35, tiltZ:  0.15, col: "#00D8FF" },
+    { name: "L", cap: 8,  rad: 215, tiltX: -0.55, tiltZ:  0.65, col: "#FF1E7A" },
+    { name: "M", cap: 8,  rad: 290, tiltX:  0.75, tiltZ: -0.45, col: "#7CFF00" }
+  ];
+
+  let electrons = [];
+  let rotX = 0.28;
+  let rotY = 0.0;
+  let dragging = false;
+  let lastMouse = { x: 0, y: 0 };
+  let pulseEnergy = 0;
+
+  // Web Audio API state
+  let audioCtx = null;
+  let audioEnabled = false;
+  let lastNoteMs = 0;
+
+  function toggleAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+    audioEnabled = !audioEnabled;
+    const btn = document.getElementById("audio-btn");
+    btn.textContent = audioEnabled ? "Audio Active (Mute)" : "Enable Audio on Ball";
+    btn.className = audioEnabled ? "audio-on" : "";
+    document.getElementById("audio-log").textContent = audioEnabled
+      ? "AUDIO: LIVE (Nucleus & Shell Crossings Active)"
+      : "AUDIO: MUTED";
+    if (audioEnabled) playTone(220, 0.35, "sine");
+  }
+
+  function playTone(freq, dur, wave) {
+    if (!audioEnabled || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = wave || "sine";
+    osc.frequency.setValueAtTime(freq, now);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.exponentialRampToValueAtTime(0.09, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
+  }
+
+  function buildElectrons() {
+    const targetCount = parseInt(document.getElementById("shell-cfg").value, 10);
+    electrons = [];
+    let remaining = targetCount;
+    const summary = [];
+
+    SHELL_SPECS.forEach(function(sh, sIdx) {
+      if (remaining <= 0) return;
+      const count = Math.min(sh.cap, remaining);
+      remaining -= count;
+      summary.push(sh.name + "(" + count + ")");
+
+      for (let i = 0; i < count; i++) {
+        electrons.push({
+          shellIdx: sIdx,
+          shell: sh,
+          phase: (i / count) * Math.PI * 2,
+          speed: 0.018 - sIdx * 0.003,
+          trail: []
+        });
+      }
+    });
+
+    document.getElementById("stat").textContent =
+      "SHELLS: " + summary.join(" ") + " = " + targetCount + " ELECTRONS";
+  }
+
+  function resetCamera() {
+    rotX = 0.28;
+    rotY = 0.0;
+  }
+
+  // 3D rotation & perspective projection
+  function project3D(x, y, z) {
+    // Rotate around X
+    const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+    const y1 = y * cosX - z * sinX;
+    const z1 = y * sinX + z * cosX;
+
+    // Rotate around Y
+    const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+    const x2 = x * cosY + z1 * sinY;
+    const z2 = -x * sinY + z1 * cosY;
+
+    const fov = 680;
+    const scale = fov / (fov + z2 + 320);
+    return {
+      sx: cv.width / 2 + x2 * scale,
+      sy: cv.height / 2 + y1 * scale,
+      z: z2,
+      scale: scale
+    };
+  }
+
+  // Compute 3D figure-eight infinity point tilted onto a shell plane
+  function shellInfinityPoint(sh, theta) {
+    // Lemniscate / Figure-8 parametric curve passing through center nucleus (0,0,0)
+    const lx = sh.rad * Math.sin(theta);
+    const ly = (sh.rad * 0.52) * Math.sin(theta * 2);
+    const lz = (sh.rad * 0.28) * Math.cos(theta);
+
+    // Tilt shell in 3D space
+    const cx = Math.cos(sh.tiltX), sx = Math.sin(sh.tiltX);
+    const y1 = ly * cx - lz * sx;
+    const z1 = ly * sx + lz * cx;
+
+    const cz = Math.cos(sh.tiltZ), sz = Math.sin(sh.tiltZ);
+    const x2 = lx * cz - y1 * sz;
+    const y2 = lx * sz + y1 * cz;
+
+    return { x: x2, y: y2, z: z1 };
+  }
+
+  cv.addEventListener("mousedown", function(e) {
+    const rect = cv.getBoundingClientRect();
+    const mx = (e.clientX - rect.left) * (cv.width / rect.width);
+    const my = (e.clientY - rect.top) * (cv.height / rect.height);
+    const distCenter = Math.hypot(mx - cv.width / 2, my - cv.height / 2);
+    const nucR = parseInt(document.getElementById("nuc-size").value, 10);
+
+    // Clicking directly on the central nucleus ball triggers a 3-note harmonic chord
+    if (distCenter <= nucR + 10) {
+      pulseEnergy = 1.0;
+      playTone(220.0, 0.6, "sine");
+      playTone(277.18, 0.6, "triangle");
+      playTone(329.63, 0.6, "sine");
+      document.getElementById("audio-log").textContent = "AUDIO: NUCLEUS CORE CHORD TRIGGERED";
+      return;
+    }
+
+    dragging = true;
+    lastMouse = { x: e.clientX, y: e.clientY };
+  });
+
+  window.addEventListener("mouseup", function() { dragging = false; });
+  window.addEventListener("mousemove", function(e) {
+    if (!dragging) return;
+    rotY += (e.clientX - lastMouse.x) * 0.007;
+    rotX += (e.clientY - lastMouse.y) * 0.007;
+    lastMouse = { x: e.clientX, y: e.clientY };
+  });
+
+  function render() {
+    requestAnimationFrame(render);
+    if (!dragging) rotY += 0.0025;
+
+    ctx.fillStyle = "#06090d";
+    ctx.fillRect(0, 0, cv.width, cv.height);
+
+    // Subtle 3D floor grid
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
+    ctx.lineWidth = 1;
+    for (let gx = 0; gx < cv.width; gx += 32) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, cv.height); ctx.stroke(); }
+    for (let gy = 0; gy < cv.height; gy += 32) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(cv.width, gy); ctx.stroke(); }
+
+    // Draw faint 3D infinity orbital guide tracks for active shells
+    const usedShells = {};
+    electrons.forEach(function(el) { usedShells[el.shell.name] = el.shell; });
+    Object.keys(usedShells).forEach(function(k) {
+      const sh = usedShells[k];
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let s = 0; s <= 120; s++) {
+        const th = (s / 120) * Math.PI * 2;
+        const p3 = shellInfinityPoint(sh, th);
+        const p2 = project3D(p3.x, p3.y, p3.z);
+        if (s === 0) ctx.moveTo(p2.sx, p2.sy);
+        else ctx.lineTo(p2.sx, p2.sy);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    });
+
+    // Update electrons and sort back-to-front by Z depth
+    const renderList = [];
+    const nowMs = performance.now();
+    const baseNotes = [329.63, 440.0, 554.37]; // E4, A4, C#5 per shell
+
+    electrons.forEach(function(el) {
+      el.phase = (el.phase + el.speed) % (Math.PI * 2);
+      const p3 = shellInfinityPoint(el.shell, el.phase);
+      const distCore = Math.hypot(p3.x, p3.y, p3.z);
+
+// Trigger subtle audio ping when an electron crosses the central nucleus node
+if (distCore < 16 && (nowMs - lastNoteMs) > 140) {
+lastNoteMs = nowMs;
+pulseEnergy = 0.7;
+playTone(baseNotes[el.shellIdx], 0.25, "sine");
+}
+const p2 = project3D(p3.x, p3.y, p3.z);
+el.trail.push({ sx: p2.sx, sy: p2.sy });
+if (el.trail.length > 22) el.trail.shift();
+renderList.push({ type: "electron", z: p2.z, p2: p2, el: el });
+});
+// Add central nucleus ball at (0,0,0) to depth-sorted list
+const centerProj = project3D(0, 0, 0);
+renderList.push({ type: "nucleus", z: centerProj.z, p2: centerProj });
+renderList.sort(function(a, b) { return b.z - a.z; });
+const nucR = parseInt(document.getElementById("nuc-size").value, 10);
+renderList.forEach(function(item) {
+if (item.type === "nucleus") {
+const r = nucR * item.p2.scale + pulseEnergy * 8;
+const grad = ctx.createRadialGradient(
+item.p2.sx - r * 0.3, item.p2.sy - r * 0.3, r * 0.1,
+item.p2.sx, item.p2.sy, r
+);
+grad.addColorStop(0, "#FFF2B2");
+grad.addColorStop(0.45, "#EB7400");
+grad.addColorStop(1, "#8D153A");
+ctx.fillStyle = grad;
+ctx.beginPath();
+ctx.arc(item.p2.sx, item.p2.sy, r, 0, Math.PI * 2);
+ctx.fill();
+if (pulseEnergy > 0.02) {
+ctx.strokeStyle = "rgba(255, 190, 41, " + pulseEnergy + ")";
+ctx.lineWidth = 2;
+ctx.beginPath();
+ctx.arc(item.p2.sx, item.p2.sy, r + (1 - pulseEnergy) * 28, 0, Math.PI * 2);
+ctx.stroke();
+pulseEnergy *= 0.92;
+}
+} else {
+const el = item.el;
+ctx.strokeStyle = el.shell.col;
+ctx.lineWidth = 1.2;
+ctx.beginPath();
+for (let t = 0; t < el.trail.length; t++) {
+if (t === 0) ctx.moveTo(el.trail[t].sx, el.trail[t].sy);
+else ctx.lineTo(el.trail[t].sx, el.trail[t].sy);
+}
+ctx.stroke();
+ctx.fillStyle = el.shell.col;
+ctx.beginPath();
+ctx.arc(item.p2.sx, item.p2.sy, Math.max(2.5, 5.2 * item.p2.scale), 0, Math.PI * 2);
+ctx.fill();
+}
+});
+}
+buildElectrons();
+render();
+</script>
+</body>
+</html>
