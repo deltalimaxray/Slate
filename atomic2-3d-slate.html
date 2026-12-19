@@ -120,6 +120,18 @@
   let lastMouse = { x: 0, y: 0 };
   let pulseEnergy = 0;
   let shellFlash = [];
+  let shellHeld = [false, false, false];
+
+  function toggleShellHold(sIdx) {
+    shellHeld[sIdx] = !shellHeld[sIdx];
+    const btn = document.getElementById("hold-" + sIdx);
+    const names = ["K", "L", "M"];
+    btn.textContent = shellHeld[sIdx] ? "[HELD - SHELL " + names[sIdx] + "]" : "HOLD SHELL " + names[sIdx];
+    btn.style.background = shellHeld[sIdx] ? "#00534e" : "#21262d";
+    btn.style.color = shellHeld[sIdx] ? "#ffbe29" : "#c9d1d9";
+    btn.style.borderColor = shellHeld[sIdx] ? "#ffbe29" : "#30363d";
+  }
+
 
   let audioCtx = null;
   let audioEnabled = false;
