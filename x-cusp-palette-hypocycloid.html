@@ -477,6 +477,13 @@ renderFrame();
     const revScaled = BigInt(Math.round(revFrac * 1e15));
     const revDen = 1000000000000000n;
 
+    const BANK_DIVS = { "1": 1000000n, "2": 2000000n, "3": 3000000n, "4": 4000000n, "phi": 1618034n };
+    const selBank = document.getElementById("bank-ratio").value;
+    const bankDiv = BANK_DIVS[selBank] || 1000000n;
+    const bankScaled = (spoolScaled * 1000000n) / bankDiv;
+    const perCuspNum = bankScaled * 8n * (kBig - 1n);
+    const perCuspDen = unitScale * kBig * kBig;
+    
     const lines = [
       "# SPOOL TELEMETRY (" + prec + " DECIMAL PRECISION | RATIO 1:" + ratioX.toString() + " | CYCLE: " + (revFrac * 100).toFixed(4) + "%)",
       "RAW_SPOOL_LEN   : " + bigDiv(spoolScaled, unitScale, prec),
