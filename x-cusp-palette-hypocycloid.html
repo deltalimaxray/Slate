@@ -33,30 +33,6 @@
   <div class="hdr">
     <h1>[SLATE 16-BIT GAUGE] Nested Hypocycloid &amp; Corner Triangulation Telemetry</h1>
     <span id="status">AUTO-ROLL</span>
-      <!-- Unconstrained 15/25/32-Decimal Spool & 1:x Ratio Calculator -->
-  <div style="margin-top:14px; border:1px solid #30363d; background:#161b22; padding:12px;">
-    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
-      <strong style="color:#00d8ff;">[YARN SPOOL CALCULATOR]</strong>
-      <label style="flex-direction:row; align-items:center; gap:5px;">
-        Decimal Places:
-        <select id="dec-prec" onchange="renderFrame()">
-          <option value="15">15 Digits</option>
-          <option value="25">25 Digits</option>
-          <option value="32" selected>32 Digits</option>
-        </select>
-      </label>
-      <label style="flex-direction:row; align-items:center; gap:5px;">
-        Spool Length (Unconstrained):
-        <input id="spool-len" type="text" value="1000" maxlength="24" style="width:110px; background:#21262d; color:#fae842; border:1px solid #30363d; padding:4px 6px; font:12px monospace;" oninput="renderFrame()">
-      </label>
-      <label style="flex-direction:row; align-items:center; gap:5px;">
-        Containment Ratio (1 : x):
-        <input id="ratio-x" type="number" min="1" max="100000" step="1" value="12" style="width:75px; background:#21262d; color:#c9d1d9; border:1px solid #30363d; padding:4px 6px; font:12px monospace;" oninput="renderFrame()">
-      </label>
-      <button type="button" onclick="exportSpoolDat()">Export Spool .DAT</button>
-    </div>
-    <pre id="spool-out" style="margin:0; background:#060a0d; border:1px solid #30363d; padding:10px; color:#3fb950; overflow-x:auto; line-height:1.45;"></pre>
-  </div>
   </div>
 
   <div class="grid">
@@ -110,6 +86,30 @@
       <canvas id="cv" width="620" height="440"></canvas>
       <div class="lanes" id="lanes"></div>
       <div class="chain" id="hex-chain">LIVE 16-BIT HEX CHAIN: #000000-#000000-#000000-#000000-#000000</div>
+      <!-- Unconstrained 15/25/32-Decimal Spool & 1:x Ratio Calculator -->
+  <div style="margin-top:14px; border:1px solid #30363d; background:#161b22; padding:12px;">
+    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
+      <strong style="color:#00d8ff;">[YARN SPOOL CALCULATOR]</strong>
+      <label style="flex-direction:row; align-items:center; gap:5px;">
+        Decimal Places:
+        <select id="dec-prec" onchange="renderFrame()">
+          <option value="15">15 Digits</option>
+          <option value="25">25 Digits</option>
+          <option value="32" selected>32 Digits</option>
+        </select>
+      </label>
+      <label style="flex-direction:row; align-items:center; gap:5px;">
+        Spool Length (Unconstrained):
+        <input id="spool-len" type="text" value="1000" maxlength="24" style="width:110px; background:#21262d; color:#fae842; border:1px solid #30363d; padding:4px 6px; font:12px monospace;" oninput="renderFrame()">
+      </label>
+      <label style="flex-direction:row; align-items:center; gap:5px;">
+        Containment Ratio (1 : x):
+        <input id="ratio-x" type="number" min="1" max="100000" step="1" value="12" style="width:75px; background:#21262d; color:#c9d1d9; border:1px solid #30363d; padding:4px 6px; font:12px monospace;" oninput="renderFrame()">
+      </label>
+      <button type="button" onclick="exportSpoolDat()">Export Spool .DAT</button>
+    </div>
+    <pre id="spool-out" style="margin:0; background:#060a0d; border:1px solid #30363d; padding:10px; color:#3fb950; overflow-x:auto; line-height:1.45;"></pre>
+  </div>
     </div>
   </div>
 </div>
