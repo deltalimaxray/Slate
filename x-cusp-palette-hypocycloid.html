@@ -103,8 +103,14 @@
         <input id="spool-len" type="text" value="1000" maxlength="24" style="width:110px; background:#21262d; color:#fae842; border:1px solid #30363d; padding:4px 6px; font:12px monospace;" oninput="renderFrame()">
       </label>
       <label style="flex-direction:row; align-items:center; gap:5px;">
-        Containment Ratio (1 : x):
-        <input id="ratio-x" type="number" min="1" max="100000" step="1" value="12" style="width:75px; background:#21262d; color:#c9d1d9; border:1px solid #30363d; padding:4px 6px; font:12px monospace;" oninput="renderFrame()">
+        Bank Ratio:
+        <select id="bank-ratio" onchange="renderFrame()">
+          <option value="1">1:1 (Bank A - 100%)</option>
+          <option value="2">2x 1:1 (Banks A:B - 50/50)</option>
+          <option value="3" selected>3x 1:1:1 (Banks A:B:C - 33.3%)</option>
+          <option value="4">4x 1:1:1:1 (Banks A:B:C:D - 25%)</option>
+          <option value="phi">Golden Mean (1 : 1.618)</option>
+        </select>
       </label>
       <button type="button" onclick="exportSpoolDat()">Export Spool .DAT</button>
     </div>
@@ -464,13 +470,29 @@ renderFrame();
     return whole * (10n ** 18n) + BigInt(fracStr || "0");
   }
 
-  function updateSpoolBox(maxK, time) {
+    function updateSpoolBox(maxK, time) {
     const prec = parseInt(document.getElementById("dec-prec").value, 10) || 32;
     const spoolInput = document.getElementById("spool-len").value;
-    const ratioX = BigInt(Math.max(1, parseInt(document.getElementById("ratio-x").value, 10) || 1));
+    const selBank = document.getElementById("bank-ratio").value;
 
-    const spoolScaled = parseDecimalBig(spoolInput); // 10^18 scaled
-    const containedScaled = spoolScaled / ratioX;    // 1 : x contained spool length
+    const BANK_DIVS = {
+      "1":   1000000000000000n,
+      "2":   2000000000000000n,
+      "3":   3000000000000000n,
+      "4":   4000000000000000n,
+      "phi": 1618033988749895n
+    };
+    const BANK_LABELS = {
+      "1":   "1:1 [BANK A]",
+      "2":   "2x 1:1 [BANK A | BANK B]",
+      "3":   "3x 1:1:1 [BANK A | BANK B | BANK C]",
+      "4":   "4x 1:1:1:1 [BANK A | B | C | D]",
+      "phi": "1:1.618 [GOLDEN RATIO]"
+    };
+
+    const spoolScaled = parseDecimalBig(spoolInput);
+    const bankDiv = BANK_DIVS[selBank] || 1000000000000000n;
+    const containedScaled = (spoolScaled * 1000000000000000n) / bankDiv;
     const unitScale = 10n ** 18n;
 
     const revFrac = (((time % (Math.PI * 2)) + (Math.PI * 2)) % (Math.PI * 2)) / (Math.PI * 2);
