@@ -168,6 +168,17 @@
     const liveColors = [];
     const lockedOnly = [];
 
+        // Pendulum rope parameters per swatch: [frequency, phaseOffset, arcAmplitude]
+    const ROPES = [
+      [2.2, 0.0, 48],
+      [1.7, 1.1, 65],
+      [1.3, 2.3, 85],
+      [0.9, 3.7, 110],
+      [0.6, 5.0, 140]
+    ];
+
+    const phaseRad = (dh / 180) * Math.PI; // Convert slider (-180..180) to radians
+
     baseHex.forEach(function(hex, idx) {
       const isHeld = held[idx];
       let outHex, nh, ns, nl;
@@ -180,9 +191,18 @@
       } else {
         const base = hexToHsl(hex);
         const stepRule = (idx % 2 === 1) ? ruleShift : 0;
-        nh = ((base.h + dh + stepRule) % 360 + 360) % 360;
-        const chromaBoost = (idx >= 2) ? pop * 1.15 : pop * 0.45;
-        const contrastCurve = (base.l < 40) ? -(pop * 0.15) : (pop * 0.12);
+
+        // Independent gravity pendulum swing per rope length
+        const freq = ROPES[idx][0];
+        const offset = ROPES[idx][1];
+        const amp = ROPES[idx][2];
+        const swing = Math.sin(phaseRad * freq + offset);
+        const velocity = Math.cos(phaseRad * freq + offset);
+
+        nh = ((base.h + (swing * amp) + stepRule) % 360 + 360) % 360;
+        const chromaBoost = ((idx >= 2) ? pop * 1.15 : pop * 0.45) + (velocity * 12);
+        const contrastCurve = ((base.l < 40) ? -(pop * 0.15) : (pop * 0.12)) + (swing * 6);
+
         ns = Math.max(6, Math.min(100, Math.round(base.s + chromaBoost)));
         nl = Math.max(6, Math.min(94, Math.round(base.l + dl + contrastCurve)));
         outHex = hslToHex(nh, ns, nl);
@@ -192,14 +212,14 @@
       const label = describeColor(nh, ns, nl);
       liveColors.push(outHex);
       currentOutput.push(
-        "SWATCH_" + idx + "|" + outHex + "|" + label + "|H" + nh + " S" + ns + " L" + nl + (isHeld ? "|HELD" : "")
+        "SWATCH_" + idx + "|" + outHex + "|" + label + "|H" + Math.round(nh) + " S" + ns + " L" + nl + (isHeld ? "|HELD" : "")
       );
 
       const card = document.createElement("div");
       card.className = "card";
       card.innerHTML =
         "<div class='swatch' style='background:" + outHex + "'></div>" +
-        "<div class='meta'><b>" + outHex + "</b><br>" + label + "<br>H:" + nh + " S:" + ns + " L:" + nl +
+        "<div class='meta'><b>" + outHex + "</b><br>" + label + "<br>H:" + Math.round(nh) + " S:" + ns + " L:" + nl +
         "<button type='button' class='hold-btn " + (isHeld ? "locked" : "") + "' onclick='toggleHold(" + idx + ")'>" +
         (isHeld ? "[HELD]" : "HOLD") + "</button></div>";
       host.appendChild(card);
