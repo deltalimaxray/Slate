@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="US-ASCII">
+  <title>Slate - Hex Palette Equalizer &amp; Image Color Vector</title>
+  <style>
+    body { margin: 0; background: #0d1117; color: #c9d1d9; font: 12px monospace; padding: 16px; }
+    .box { max-width: 900px; margin: 0 auto; border: 1px solid #30363d; background: #161b22; padding: 14px; }
+    h1 { margin: 0 0 6px; font-size: 15px; color: #58a6ff; }
+    .sub { color: #8b949e; margin-bottom: 12px; }
+    .bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; background: #0d1117; padding: 8px; border: 1px solid #30363d; }
+    label.btn, button, select {
+      background: #21262d; color: #c9d1d9; border: 1px solid #30363d;
+      padding: 5px 10px; font: 12px monospace; cursor: pointer;
+    }
+    label.btn:hover, button:hover { border-color: #58a6ff; }
+    input[type="file"] { display: none; }
+    .swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }
+    .card { border: 1px solid #30363d; background: #0d1117; overflow: hidden; }
+    .swatch { height: 110px; transition: background-color 0.08s linear; }
+    .meta { padding: 8px; line-height: 1.45; }
+    .eq { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; background: #0d1117; padding: 12px; border: 1px solid #30363d; }
+    .eq label { display: flex; flex-direction: column; gap: 6px; }
+    input[type="range"] { width: 100%; accent-color: #58a6ff; }
+  </style>
+</head>
+<body>
+<div class="box">
+  <h1>[SLATE PALETTE] Harmonic Hex Equalizer &amp; Image Color Vector</h1>
+  <div class="sub">Inspired by COLOURlovers Heaven-Dreams | Perceptual HSL Harmony + Readable Color Naming</div>
+
+  <div class="bar">
+    <button type="button" onclick="loadHeavenDreams()">Preset: Heaven-Dreams</button>
+    <button type="button" onclick="randomHarmony()">Random Harmonic Seed</button>
+    <label class="btn">Auto-Pick from Image<input id="img-pick" type="file" accept="image/png,image/jpeg,image/webp"></label>
+    <select id="rule" onchange="updatePalette()">
+      <option value="0">Rule: Locked Spacing (0 deg)</option>
+      <option value="180">Rule: Complementary Flip (+180 deg)</option>
+      <option value="120">Rule: Triadic Shift (+120 deg)</option>
+      <option value="30">Rule: Analogous Drift (+30 deg)</option>
+    </select>
+    <button type="button" onclick="exportPalette()">Export 7-Bit Palette .TXT</button>
+  </div>
+
+  <div class="swatches" id="swatches"></div>
+
+  <div class="eq">
+    <label>Hue Sweep: <span id="val-h">0 deg</span>
+      <input id="sl-h" type="range" min="-180" max="180" value="0" oninput="updatePalette()">
+    </label>
+    <label>Saturation Flux: <span id="val-s">0%</span>
+      <input id="sl-s" type="range" min="-50" max="50" value="0" oninput="updatePalette()">
+    </label>
+    <label>Lightness Balance: <span id="val-l">0%</span>
+      <input id="sl-l" type="range" min="-40" max="40" value="0" oninput="updatePalette()">
+    </label>
+  </div>
+</div>
+
+<script>
+  // Base 5-color palette (Heaven-Dreams inspired soft sky/cream/gold/coral harmony)
+  let baseHex = ["#87C5E8", "#BBE2F2", "#F7F3D7", "#F5D08A", "#E88D72"];
+  let currentOutput = [];
+
+  function hexToHsl(hex) {
+    const clean = hex.replace("#", "");
+    const r = parseInt(clean.slice(0, 2), 16) / 255;
+    const g = parseInt(clean.slice(2, 4), 16) / 255;
+    const b = parseInt(clean.slice(4, 6), 16) / 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    let h = 0, s = 0, l = (max + min) / 2;
+
+    if (max !== min) {
+      const d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+      else if (max === g) h = ((b - r) / d + 2) / 6;
+      else h = ((r - g) / d + 4) / 6;
+    }
+    return { h: Math.round(h * 360), s: Math.round(s * 100), l: Math.round(l * 100) };
+  }
+
+  function hslToHex(h, s, l) {
+    h = ((h % 360) + 360) % 360;
+    s = Math.max(0, Math.min(100, s)) / 100;
+    l = Math.max(0, Math.min(100, l)) / 100;
+    const c = (1 - Math.abs(2 * l - 1)) * s;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = l - c / 2;
+    let r = 0, g = 0, b = 0;
+
+    if (h < 60) { r = c; g = x; }
+    else if (h < 120) { r = x; g = c; }
+    else if (h < 180) { g = c; b = x; }
+    else if (h < 240) { g = x; b = c; }
+    else if (h < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+
+    const toHex = function(v) {
+      return Math.round((v + m) * 255).toString(16).toUpperCase().padStart(2, "0");
+    };
+    return "#" + toHex(r) + toHex(g) + toHex(b);
+  }
+
+  // Human-readable language descriptor for any HSL triplet (strict 7-bit ASCII)
+  function describeColor(h, s, l) {
+    const tone = l > 78 ? "Pale" : (l < 30 ? "Deep" : (s > 65 ? "Vivid" : "Soft"));
+    let family = "Red";
+    if (h >= 15 && h < 45) family = "Coral";
+    else if (h >= 45 && h < 70) family = "Gold";
+    else if (h >= 70 && h < 155) family = "Mint";
+    else if (h >= 155 && h < 200) family = "Aqua";
+    else if (h >= 200 && h < 255) family = "Sky";
+    else if (h >= 255 && h < 295) family = "Violet";
+    else if (h >= 295 && h < 340) family = "Rose";
+    if (s < 12) family = "Slate";
+    return tone + " " + family;
+  }
+
+  function updatePalette() {
+    const dh = parseInt(document.getElementById("sl-h").value, 10);
+    const ds = parseInt(document.getElementById("sl-s").value, 10);
+    const dl = parseInt(document.getElementById("sl-l").value, 10);
+    const ruleShift = parseInt(document.getElementById("rule").value, 10);
+
+    document.getElementById("val-h").textContent = (dh + ruleShift) + " deg";
+    document.getElementById("val-s").textContent = (ds >= 0 ? "+" : "") + ds + "%";
+    document.getElementById("val-l").textContent = (dl >= 0 ? "+" : "") + dl + "%";
+
+    const host = document.getElementById("swatches");
+    host.innerHTML = "";
+    currentOutput = [];
+
+    baseHex.forEach(function(hex, idx) {
+      const base = hexToHsl(hex);
+      // Alternate swatches invert or follow ruleShift for rich non-flat harmony
+      const stepRule = (idx % 2 === 1) ? ruleShift : 0;
+      const nh = ((base.h + dh + stepRule) % 360 + 360) % 360;
+      const ns = Math.max(5, Math.min(98, base.s + ds));
+      const nl = Math.max(8, Math.min(95, base.l + dl));
+      const outHex = hslToHex(nh, ns, nl);
+      const label = describeColor(nh, ns, nl);
+
+      currentOutput.push("SWATCH_" + idx + "|" + outHex + "|" + label + "|H" + nh + " S" + ns + " L" + nl);
+
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML =
+        "<div class='swatch' style='background:" + outHex + "'></div>" +
+        "<div class='meta'><b>" + outHex + "</b><br>" + label + "<br>H:" + nh + " S:" + ns + " L:" + nl + "</div>";
+      host.appendChild(card);
+    });
+  }
+
+  function loadHeavenDreams() {
+    baseHex = ["#87C5E8", "#BBE2F2", "#F7F3D7", "#F5D08A", "#E88D72"];
+    document.getElementById("sl-h").value = 0;
+    document.getElementById("sl-s").value = 0;
+    document.getElementById("sl-l").value = 0;
+    document.getElementById("rule").value = "0";
+    updatePalette();
+  }
+
+  function randomHarmony() {
+    const seed = Math.floor(Math.random() * 360);
+    baseHex = [
+      hslToHex(seed, 62, 68),
+      hslToHex(seed + 25, 55, 82),
+      hslToHex(seed + 180, 48, 86),
+      hslToHex(seed + 150, 68, 72),
+      hslToHex(seed + 210, 60, 58)
+    ];
+    updatePalette();
+  }
+
+  // Intelligent 5-zone color vector sampler from any loaded image
+  document.getElementById("img-pick").addEventListener("change", function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const img = new Image();
+    img.onload = function() {
+      const c = document.createElement("canvas");
+      c.width = 50; c.height = 50;
+      const ctx = c.getContext("2d");
+      ctx.drawImage(img, 0, 0, 50, 50);
+      const pts = [[10, 10], [40, 10], [25, 25], [10, 40], [40, 40]];
+      baseHex = pts.map(function(pt) {
+        const d = ctx.getImageData(pt[0], pt[1], 1, 1).data;
+        const h = function(n) { return n.toString(16).toUpperCase().padStart(2, "0"); };
+        return "#" + h(d[0]) + h(d[1]) + h(d[2]);
+      });
+      updatePalette();
+    };
+    img.src = URL.createObjectURL(file);
+  });
+
+  function exportPalette() {
+    const txt = "# SLATE PALETTE TABLE (STRICT 7-BIT ASCII)\n" + currentOutput.join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([txt], { type: "text/plain;charset=us-ascii" }));
+    a.download = "PALETTE_7BIT.TXT";
+    a.click();
+  }
+
+  loadHeavenDreams();
+</script>
+</body>
+</html>
