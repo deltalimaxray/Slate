@@ -9,7 +9,10 @@
   <div class="box">
     <div class="hdr">
       <h1>[SLATE bV.0.0.1a] 6-Layer Canonical Stack &amp; Media Stage</h1>
-      <span id="gate-stat">GATE: READY</span>
+      <div class="gate-pill amber" id="gate-pill">
+        <span class="lamp"></span>
+        <span id="gate-stat">GATE: READY</span>
+      </div>
     </div>
 
     <div class="grid-6" id="slot-grid"></div>
@@ -31,11 +34,13 @@
     </div>
 
     <div class="bar">
-      <label class="btn">Verify Local 6-File Stack (Rename7 + CRC32)
+      <button type="button" onclick="auditHostedStack()">Audit Hosted bV.0.0.1a/ Stack</button>
+      <label class="btn">Audit Local Files
         <input id="stack-in" type="file" multiple>
       </label>
       <button type="button" onclick="exportParity()">Export MultiPar 3.0 .DAT</button>
     </div>
+
 
     <pre id="audit-log">Loaded bV.0.0.1a canonical links. Select local files above to audit 7-bit ASCII and CRC32 parity.</pre>
   </div>
