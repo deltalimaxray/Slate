@@ -1,4 +1,35 @@
-  <div class="bar">
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="US-ASCII">
+  <title>Slate - Hex Palette Equalizer &amp; Image Color Vector</title>
+  <style>
+    body { margin: 0; background: #0d1117; color: #c9d1d9; font: 12px monospace; padding: 16px; }
+    .box { max-width: 900px; margin: 0 auto; border: 1px solid #30363d; background: #161b22; padding: 14px; }
+    h1 { margin: 0 0 6px; font-size: 15px; color: #58a6ff; }
+    .sub { color: #8b949e; margin-bottom: 12px; }
+    .bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; background: #0d1117; padding: 8px; border: 1px solid #30363d; }
+    label.btn, button, select {
+      background: #21262d; color: #c9d1d9; border: 1px solid #30363d;
+      padding: 5px 10px; font: 12px monospace; cursor: pointer;
+    }
+    label.btn:hover, button:hover { border-color: #58a6ff; }
+    input[type="file"] { display: none; }
+    .swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }
+    .card { border: 1px solid #30363d; background: #0d1117; overflow: hidden; }
+    .swatch { height: 110px; transition: background-color 0.08s linear; }
+    .meta { padding: 8px; line-height: 1.45; }
+    .eq { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; background: #0d1117; padding: 12px; border: 1px solid #30363d; }
+    .eq label { display: flex; flex-direction: column; gap: 6px; }
+    input[type="range"] { width: 100%; accent-color: #58a6ff; }
+  </style>
+</head>
+<body>
+<div class="box">
+  <h1>[SLATE PALETTE] Harmonic Hex Equalizer &amp; Image Color Vector</h1>
+  <div class="sub">Inspired by COLOURlovers Heaven-Dreams | Perceptual HSL Harmony + Readable Color Naming</div>
+
+    <div class="bar">
     <button type="button" onclick="setPreset('heaven')">Heaven-Dreams</button>
     <button type="button" onclick="setPreset('odark')">O- (Dark Nature)</button>
     <button type="button" onclick="setPreset('ghost')">Chinese-Ghost-Story</button>
