@@ -1,45 +1,15 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="US-ASCII">
-  <title>Slate - Hex Palette Equalizer &amp; Image Color Vector</title>
-  <style>
-    body { margin: 0; background: #0d1117; color: #c9d1d9; font: 12px monospace; padding: 16px; }
-    .box { max-width: 900px; margin: 0 auto; border: 1px solid #30363d; background: #161b22; padding: 14px; }
-    h1 { margin: 0 0 6px; font-size: 15px; color: #58a6ff; }
-    .sub { color: #8b949e; margin-bottom: 12px; }
-    .bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; background: #0d1117; padding: 8px; border: 1px solid #30363d; }
-    label.btn, button, select {
-      background: #21262d; color: #c9d1d9; border: 1px solid #30363d;
-      padding: 5px 10px; font: 12px monospace; cursor: pointer;
-    }
-    label.btn:hover, button:hover { border-color: #58a6ff; }
-    input[type="file"] { display: none; }
-    .swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }
-    .card { border: 1px solid #30363d; background: #0d1117; overflow: hidden; }
-    .swatch { height: 110px; transition: background-color 0.08s linear; }
-    .meta { padding: 8px; line-height: 1.45; }
-    .eq { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; background: #0d1117; padding: 12px; border: 1px solid #30363d; }
-    .eq label { display: flex; flex-direction: column; gap: 6px; }
-    input[type="range"] { width: 100%; accent-color: #58a6ff; }
-  </style>
-</head>
-<body>
-<div class="box">
-  <h1>[SLATE PALETTE] Harmonic Hex Equalizer &amp; Image Color Vector</h1>
-  <div class="sub">Inspired by COLOURlovers Heaven-Dreams | Perceptual HSL Harmony + Readable Color Naming</div>
-
   <div class="bar">
-    <button type="button" onclick="loadHeavenDreams()">Preset: Heaven-Dreams</button>
-    <button type="button" onclick="randomHarmony()">Random Harmonic Seed</button>
-    <label class="btn">Auto-Pick from Image<input id="img-pick" type="file" accept="image/png,image/jpeg,image/webp"></label>
+    <button type="button" onclick="setPreset('heaven')">Heaven-Dreams</button>
+    <button type="button" onclick="setPreset('odark')">O- (Dark Nature)</button>
+    <button type="button" onclick="setPreset('ghost')">Chinese-Ghost-Story</button>
+    <button type="button" onclick="randomHarmony()">Random Seed</button>
+    <label class="btn">Auto-Pick Image<input id="img-pick" type="file" accept="image/png,image/jpeg,image/webp"></label>
     <select id="rule" onchange="updatePalette()">
-      <option value="0">Rule: Locked Spacing (0 deg)</option>
-      <option value="180">Rule: Complementary Flip (+180 deg)</option>
-      <option value="120">Rule: Triadic Shift (+120 deg)</option>
-      <option value="30">Rule: Analogous Drift (+30 deg)</option>
+      <option value="0">Harmony: Locked (0 deg)</option>
+      <option value="180">Harmony: Complementary (+180 deg)</option>
+      <option value="120">Harmony: Triadic (+120 deg)</option>
     </select>
-    <button type="button" onclick="exportPalette()">Export 7-Bit Palette .TXT</button>
+    <button type="button" onclick="exportPalette()">Export 7-Bit .TXT</button>
   </div>
 
   <div class="swatches" id="swatches"></div>
@@ -48,18 +18,35 @@
     <label>Hue Sweep: <span id="val-h">0 deg</span>
       <input id="sl-h" type="range" min="-180" max="180" value="0" oninput="updatePalette()">
     </label>
-    <label>Saturation Flux: <span id="val-s">0%</span>
-      <input id="sl-s" type="range" min="-50" max="50" value="0" oninput="updatePalette()">
+    <label>Vivid Pop Lift (Chroma + Contrast): <span id="val-p">0%</span>
+      <input id="sl-p" type="range" min="-40" max="60" value="15" oninput="updatePalette()">
     </label>
-    <label>Lightness Balance: <span id="val-l">0%</span>
-      <input id="sl-l" type="range" min="-40" max="40" value="0" oninput="updatePalette()">
+    <label>Shadow / Highlight Balance: <span id="val-l">0%</span>
+      <input id="sl-l" type="range" min="-35" max="35" value="0" oninput="updatePalette()">
     </label>
   </div>
-</div>
+
+  <!-- Live Element Plus / Vue-Style Token Preview -->
+  <div id="el-preview" style="margin-top:14px; padding:14px; border:1px solid #30363d; border-radius:4px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <strong id="el-title">[ELEMENT+ TOKEN PREVIEW] Live Theme Mapping</strong>
+      <span id="el-badge" style="padding:3px 8px; border-radius:3px; font-weight:bold;">ACTIVE</span>
+    </div>
+    <div id="el-sub" style="margin-bottom:10px;">
+      Swatch 0 = Canvas BG | Swatch 1 = Card Surface | Swatch 2 = Primary Accent | Swatch 3 = Highlight | Swatch 4 = Alert/Pop
+    </div>
+    <button id="el-btn1" type="button" style="border:none; padding:6px 12px; font-weight:bold; margin-right:6px;">Primary Action</button>
+    <button id="el-btn2" type="button" style="border:none; padding:6px 12px; font-weight:bold;">Secondary Pop</button>
+  </div>
 
 <script>
-  // Base 5-color palette (Heaven-Dreams inspired soft sky/cream/gold/coral harmony)
-  let baseHex = ["#87C5E8", "#BBE2F2", "#F7F3D7", "#F5D08A", "#E88D72"];
+  const PRESETS = {
+    heaven: ["#87C5E8", "#BBE2F2", "#F7F3D7", "#F5D08A", "#E88D72"],
+    odark:  ["#1A1F16", "#2D3827", "#556B3E", "#8FA658", "#C89B4B"],
+    ghost:  ["#12161F", "#1F2A3A", "#2E7D7B", "#C93B4B", "#E2B45A"]
+  };
+
+  let baseHex = PRESETS.ghost.slice();
   let currentOutput = [];
 
   function hexToHsl(hex) {
@@ -69,7 +56,6 @@
     const b = parseInt(clean.slice(4, 6), 16) / 255;
     const max = Math.max(r, g, b), min = Math.min(r, g, b);
     let h = 0, s = 0, l = (max + min) / 2;
-
     if (max !== min) {
       const d = max - min;
       s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
@@ -88,59 +74,62 @@
     const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
     const m = l - c / 2;
     let r = 0, g = 0, b = 0;
-
     if (h < 60) { r = c; g = x; }
     else if (h < 120) { r = x; g = c; }
     else if (h < 180) { g = c; b = x; }
     else if (h < 240) { g = x; b = c; }
     else if (h < 300) { r = x; b = c; }
     else { r = c; b = x; }
-
     const toHex = function(v) {
       return Math.round((v + m) * 255).toString(16).toUpperCase().padStart(2, "0");
     };
     return "#" + toHex(r) + toHex(g) + toHex(b);
   }
 
-  // Human-readable language descriptor for any HSL triplet (strict 7-bit ASCII)
   function describeColor(h, s, l) {
-    const tone = l > 78 ? "Pale" : (l < 30 ? "Deep" : (s > 65 ? "Vivid" : "Soft"));
-    let family = "Red";
-    if (h >= 15 && h < 45) family = "Coral";
+    const tone = l > 78 ? "Pale" : (l < 26 ? "Shadow" : (s > 62 ? "Vivid" : "Rich"));
+    let family = "Crimson";
+    if (h >= 15 && h < 45) family = "Amber";
     else if (h >= 45 && h < 70) family = "Gold";
-    else if (h >= 70 && h < 155) family = "Mint";
-    else if (h >= 155 && h < 200) family = "Aqua";
-    else if (h >= 200 && h < 255) family = "Sky";
-    else if (h >= 255 && h < 295) family = "Violet";
+    else if (h >= 70 && h < 150) family = "Moss";
+    else if (h >= 150 && h < 195) family = "Jade";
+    else if (h >= 195 && h < 255) family = "Indigo";
+    else if (h >= 255 && h < 295) family = "Plum";
     else if (h >= 295 && h < 340) family = "Rose";
-    if (s < 12) family = "Slate";
+    if (s < 14) family = "Ink";
     return tone + " " + family;
   }
 
   function updatePalette() {
     const dh = parseInt(document.getElementById("sl-h").value, 10);
-    const ds = parseInt(document.getElementById("sl-s").value, 10);
+    const pop = parseInt(document.getElementById("sl-p").value, 10);
     const dl = parseInt(document.getElementById("sl-l").value, 10);
     const ruleShift = parseInt(document.getElementById("rule").value, 10);
 
     document.getElementById("val-h").textContent = (dh + ruleShift) + " deg";
-    document.getElementById("val-s").textContent = (ds >= 0 ? "+" : "") + ds + "%";
+    document.getElementById("val-p").textContent = (pop >= 0 ? "+" : "") + pop + "%";
     document.getElementById("val-l").textContent = (dl >= 0 ? "+" : "") + dl + "%";
 
     const host = document.getElementById("swatches");
     host.innerHTML = "";
     currentOutput = [];
+    const liveColors = [];
 
     baseHex.forEach(function(hex, idx) {
       const base = hexToHsl(hex);
-      // Alternate swatches invert or follow ruleShift for rich non-flat harmony
       const stepRule = (idx % 2 === 1) ? ruleShift : 0;
       const nh = ((base.h + dh + stepRule) % 360 + 360) % 360;
-      const ns = Math.max(5, Math.min(98, base.s + ds));
-      const nl = Math.max(8, Math.min(95, base.l + dl));
+
+      // Vivid Pop Lift: boost chroma on accents while deepening shadows for contrast
+      const chromaBoost = (idx >= 2) ? pop * 1.15 : pop * 0.45;
+      const contrastCurve = (base.l < 40) ? -(pop * 0.15) : (pop * 0.12);
+
+      const ns = Math.max(6, Math.min(100, Math.round(base.s + chromaBoost)));
+      const nl = Math.max(6, Math.min(94, Math.round(base.l + dl + contrastCurve)));
       const outHex = hslToHex(nh, ns, nl);
       const label = describeColor(nh, ns, nl);
 
+      liveColors.push(outHex);
       currentOutput.push("SWATCH_" + idx + "|" + outHex + "|" + label + "|H" + nh + " S" + ns + " L" + nl);
 
       const card = document.createElement("div");
@@ -150,12 +139,32 @@
         "<div class='meta'><b>" + outHex + "</b><br>" + label + "<br>H:" + nh + " S:" + ns + " L:" + nl + "</div>";
       host.appendChild(card);
     });
+
+    // Apply live palette to Element Plus preview panel
+    const box = document.getElementById("el-preview");
+    const isDark = hexToHsl(liveColors[0]).l < 50;
+    const textCol = isDark ? "#F0F4F8" : "#14181F";
+    box.style.background = liveColors[1];
+    box.style.borderColor = liveColors[2];
+    box.style.color = textCol;
+
+    const badge = document.getElementById("el-badge");
+    badge.style.background = liveColors[3];
+    badge.style.color = "#111111";
+
+    const btn1 = document.getElementById("el-btn1");
+    btn1.style.background = liveColors[2];
+    btn1.style.color = "#ffffff";
+
+    const btn2 = document.getElementById("el-btn2");
+    btn2.style.background = liveColors[4];
+    btn2.style.color = "#111111";
   }
 
-  function loadHeavenDreams() {
-    baseHex = ["#87C5E8", "#BBE2F2", "#F7F3D7", "#F5D08A", "#E88D72"];
+  function setPreset(name) {
+    baseHex = PRESETS[name].slice();
     document.getElementById("sl-h").value = 0;
-    document.getElementById("sl-s").value = 0;
+    document.getElementById("sl-p").value = 15;
     document.getElementById("sl-l").value = 0;
     document.getElementById("rule").value = "0";
     updatePalette();
@@ -164,16 +173,15 @@
   function randomHarmony() {
     const seed = Math.floor(Math.random() * 360);
     baseHex = [
-      hslToHex(seed, 62, 68),
-      hslToHex(seed + 25, 55, 82),
-      hslToHex(seed + 180, 48, 86),
-      hslToHex(seed + 150, 68, 72),
-      hslToHex(seed + 210, 60, 58)
+      hslToHex(seed, 28, 14),
+      hslToHex(seed + 15, 34, 24),
+      hslToHex(seed + 160, 68, 44),
+      hslToHex(seed + 340, 74, 52),
+      hslToHex(seed + 45, 80, 60)
     ];
     updatePalette();
   }
 
-  // Intelligent 5-zone color vector sampler from any loaded image
   document.getElementById("img-pick").addEventListener("change", function(e) {
     const file = e.target.files[0];
     if (!file) return;
@@ -195,14 +203,14 @@
   });
 
   function exportPalette() {
-    const txt = "# SLATE PALETTE TABLE (STRICT 7-BIT ASCII)\n" + currentOutput.join("\n");
+    const txt = "# SLATE PALETTE + ELEMENT+ TOKENS (STRICT 7-BIT ASCII)\n" + currentOutput.join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([txt], { type: "text/plain;charset=us-ascii" }));
     a.download = "PALETTE_7BIT.TXT";
     a.click();
   }
 
-  loadHeavenDreams();
+  setPreset("ghost");
 </script>
 </body>
 </html>
