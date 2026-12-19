@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="US-ASCII">
+  <title>Slate - 256-Spectrum Staggered Palette &amp; Guard Gauge</title>
+  <style>
+    body { margin: 0; background: #0d1117; color: #c9d1d9; font: 12px monospace; padding: 16px; }
+    .box { max-width: 900px; margin: 0 auto; border: 1px solid #30363d; background: #161b22; padding: 14px; }
+    .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #30363d; padding-bottom: 8px; margin-bottom: 12px; }
+    h1 { margin: 0; font-size: 14px; color: #58a6ff; }
+    .badge { padding: 3px 8px; border: 1px solid #3fb950; color: #3fb950; font-weight: bold; }
+    .badge.warn { border-color: #f85149; color: #f85149; }
+    .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; background: #0d1117; padding: 8px; border: 1px solid #30363d; }
+    button { background: #21262d; color: #c9d1d9; border: 1px solid #30363d; padding: 5px 10px; font: 12px monospace; cursor: pointer; }
+    button:hover { border-color: #58a6ff; }
+    .master { background: #0d1117; border: 1px solid #30363d; padding: 10px; margin-bottom: 12px; }
+    .master input[type="range"] { width: 100%; accent-color: #58a6ff; margin-top: 6px; }
+    .swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 12px; }
+    .card { border: 1px solid #30363d; background: #0d1117; }
+    .swatch { height: 105px; transition: background-color 0.05s linear; }
+    .mini-gauge { height: 6px; background: #21262d; width: 100%; }
+    .mini-fill { height: 100%; background: #58a6ff; transition: width 0.05s linear; }
+    .meta { padding: 7px; line-height: 1.4; }
+    .stream { background: #0d1117; border: 1px solid #30363d; padding: 8px; color: #3fb950; word-break: break-all; }
+  </style>
+</head>
+<body>
+<div class="box">
+  <div class="hdr">
+    <h1>[PALETTE GAUGE 256] 5-Swatch Staggered Spectrum &amp; Reception Guard</h1>
+    <span class="badge" id="guard-badge">[SAFE - OPTIMAL RECEPTION]</span>
+  </div>
+
+  <div class="bar">
+    <button type="button" onclick="loadBase('heaven')">Heaven-Dreams</button>
+    <button type="button" onclick="loadBase('odark')">O- Dark Nature</button>
+    <button type="button" onclick="loadBase('ghost')">Chinese-Ghost-Story</button>
+    <button type="button" onclick="testOverflow()">Test Guard (&gt;240 Push)</button>
+    <button type="button" onclick="resetMaster()">Reset Gauge (0)</button>
+  </div>
+
+  <div class="master">
+    <div style="display:flex; justify-content:space-between;">
+      <span>MASTER 256-SPECTRUM PHASE SLIDER: <b id="step-lbl">0 / 255</b></span>
+      <span>RECEPTION LOAD: <b id="load-lbl">0% (FRESH)</b></span>
+    </div>
+    <input id="master-sl" type="range" min="0" max="255" value="0" oninput="stepSpectrum()">
+  </div>
+
+  <div class="swatches" id="swatches"></div>
+
+  <div class="stream" id="hex-chain">UNBROKEN HEX CHAIN: #000000-#000000-#000000-#000000-#000000</div>
+</div>
+
+<script>
+  const BASES = {
+    heaven: ["#87C5E8", "#BBE2F2", "#F7F3D7", "#F5D08A", "#E88D72"],
+    odark:  ["#1A1F16", "#2D3827", "#556B3E", "#8FA658", "#C89B4B"],
+    ghost:  ["#12161F", "#1F2A3A", "#2E7D7B", "#C93B4B", "#E2B45A"]
+  };
+
+  // Stagger ratios so all 5 swatches glide in the same direction at harmonic speeds
+  const STAGGER = [0.65, 0.85, 1.00, 1.20, 1.40];
+  let activeBase = BASES.ghost.slice();
+
+  function hexToHsl(hex) {
+    const c = hex.replace("#", "");
+    const r = parseInt(c.slice(0, 2), 16) / 255;
+    const g = parseInt(c.slice(2, 4), 16) / 255;
+    const b = parseInt(c.slice(4, 6), 16) / 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    let h = 0, s = 0, l = (max + min) / 2;
+    if (max !== min) {
+      const d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+      else if (max === g) h = ((b - r) / d + 2) / 6;
+      else h = ((r - g) / d + 4) / 6;
+    }
+    return { h: h * 360, s: s * 100, l: l * 100 };
+  }
+
+  function hslToHex(h, s, l) {
+    h = ((h % 360) + 360) % 360;
+    s = Math.max(0, Math.min(100, s)) / 100;
+    l = Math.max(0, Math.min(100, l)) / 100;
+    const c = (1 - Math.abs(2 * l - 1)) * s;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = l - c / 2;
+    let r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; }
+    else if (h < 120) { r = x; g = c; }
+    else if (h < 180) { g = c; b = x; }
+    else if (h < 240) { g = x; b = c; }
+    else if (h < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    const f = function(v) {
+      return Math.round((v + m) * 255).toString(16).toUpperCase().padStart(2, "0");
+    };
+    return "#" + f(r) + f(g) + f(b);
+  }
+
+  function stepSpectrum() {
+    const pos = parseInt(document.getElementById("master-sl").value, 10);
+    const norm = pos / 255; // 0.0 to 1.0 continuous progress
+    document.getElementById("step-lbl").textContent = pos + " / 255";
+
+    const host = document.getElementById("swatches");
+    host.innerHTML = "";
+    const chain = [];
+    let totalChroma = 0;
+
+    activeBase.forEach(function(hex, idx) {
+      const base = hexToHsl(hex);
+      const rate = STAGGER[idx];
+
+      // Continuous forward sweep + smooth sine-smoothed pop curve
+      const hueAdvance = (norm * 360 * rate);
+      const smoothWave = Math.sin(norm * Math.PI * rate);
+      const nh = (base.h + hueAdvance) % 360;
+      const ns = Math.max(8, Math.min(96, base.s + smoothWave * 24));
+      const nl = Math.max(10, Math.min(90, base.l + smoothWave * 10));
+
+      const outHex = hslToHex(nh, ns, nl);
+      const gaugePct = Math.round(((hueAdvance % 360) / 360) * 100);
+      totalChroma += ns;
+      chain.push(outHex);
+
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML =
+        "<div class='swatch' style='background:" + outHex + "'></div>" +
+        "<div class='mini-gauge'><div class='mini-fill' style='width:" + gaugePct + "%'></div></div>" +
+        "<div class='meta'><b>" + outHex + "</b><br>Rate: " + rate.toFixed(2) + "x<br>Gauge: " + gaugePct + "%</div>";
+      host.appendChild(card);
+    });
+
+    // Reception Guard Check (prevents harsh visual fatigue above 82% average chroma)
+    const loadPct = Math.round((totalChroma / 500) * 100);
+    const badge = document.getElementById("guard-badge");
+    const loadLbl = document.getElementById("load-lbl");
+
+    if (pos > 235 || loadPct > 82) {
+      badge.textContent = "[GUARD OVERFLOW - HIGH CHROMA]";
+      badge.className = "badge warn";
+      loadLbl.textContent = loadPct + "% (OVERFLOW)";
+    } else {
+      badge.textContent = "[SAFE - OPTIMAL RECEPTION]";
+      badge.className = "badge";
+      loadLbl.textContent = loadPct + "% (BALANCED)";
+    }
+
+    document.getElementById("hex-chain").textContent = "UNBROKEN HEX CHAIN: " + chain.join("-");
+  }
+
+  function loadBase(k) {
+    activeBase = BASES[k].slice();
+    document.getElementById("master-sl").value = 0;
+    stepSpectrum();
+  }
+
+  function testOverflow() {
+    document.getElementById("master-sl").value = 248;
+    stepSpectrum();
+  }
+
+  function resetMaster() {
+    document.getElementById("master-sl").value = 0;
+    stepSpectrum();
+  }
+
+  stepSpectrum();
+</script>
+</body>
+</html>
