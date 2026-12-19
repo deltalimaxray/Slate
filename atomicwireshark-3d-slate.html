@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AtomicWireshark 3D Slate — 14-Shell Telemetry</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #060913;
+    color: #e2e8f0;
+    font-family: 'SF Mono', 'Fira Code', Consolas, monospace;
+    overflow: hidden;
+    user-select: none;
+  }
+  #canvas-container { width: 100vw; height: 100vh; display: block; }
+
+  /* HUD Overlay */
+  #hud-top {
+    position: absolute; top: 14px; left: 16px; right: 16px;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    pointer-events: none; gap: 12px;
+  }
+  .panel {
+    background: rgba(10, 15, 28, 0.86);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    border-radius: 8px;
+    padding: 12px 14px;
+    pointer-events: auto;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55);
+  }
+  h1 { font-size: 13px; letter-spacing: 0.08em; color: #38bdf8; text-transform: uppercase; margin-bottom: 4px; }
+  .sub { font-size: 11px; color: #94a3b8; margin-bottom: 10px; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button, label.btn {
+    background: #0f172a;
+    color: #e2e8f0;
+    border: 1px solid #334155;
+    padding: 6px 10px;
+    font-size: 11px;
+    font-family: inherit;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  button:hover, label.btn:hover { border-color: #38bdf8; color: #38bdf8; }
+  button.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+  input[type="file"] { display: none; }
+  select {
+    background: #0f172a; color: #e2e8f0; border: 1px solid #334155;
+    padding: 5px 8px; font-size: 11px; font-family: inherit; border-radius: 5px;
+  }
+
+  /* Legend & Telemetry */
+  #legend-panel {
+    position: absolute; bottom: 16px; left: 16px;
+    max-height: 56vh; overflow-y: auto; width: 320px;
+    font-size: 11px;
+  }
+  .shell-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.05);
+  }
+  .swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 7px; }
+  .badge {
+    font-size: 9px; padding: 1px 5px; border-radius: 3px;
+    background: rgba(255,255,255,0.08); color: #cbd5e1;
+  }
+
+  #inspector {
+    position: absolute; bottom: 16px; right: 16px; width: 310px;
+    font-size: 11px;
+  }
+  .stat-line { display: flex; justify-content: space-between; margin: 4px 0; color: #cbd5e1; }
+  .stat-val { color: #38bdf8; font-weight: bold; }
+  .alert-val { color: #f43f5e; font-weight: bold; }
+</style>
+</head>
+<body>
+
+<div id="canvas-container"></div>
+
+<!-- Top Control Bar -->
+<div id="hud-top">
+  <div class="panel">
+    <h1>AtomicWireshark 3D Slate // 14-Shell Telemetry</h1>
+    <div class="sub">Dual-Tier Client/Outbound (Shells 1–7) &amp; Server/Inbound (Shells 8–14)</div>
+    <div class="controls">
+      <select id="iface-select" title="Capture Interface">
+        <option value="en1">NIC: en1 (Wi-Fi Primary)</option>
+        <option value="wifi1">NIC: wifi1 (Monitor/Aux)</option>
+      </select>
+      <label class="btn" for="file-upload">Load Wireshark JSON / CSV</label>
+      <input type="file" id="file-upload" accept=".json,.csv" />
+      <button id="btn-sim" class="active">Live Telemetry Sim</button>
+      <button id="btn-noise">Dim Baseline Noise: ON</button>
+      <button id="btn-home">Call-Home Vectors: ON</button>
+      <button id="btn-reset">Reset Zoom</button>
+    </div>
+  </div>
+
+  <div class="panel" id="inspector">
+    <h1>Packet &amp; Frame Inspector</h1>
+    <div class="stat-line"><span>Active Interface:</span><span class="stat-val" id="stat-iface">en1</span></div>
+    <div class="stat-line"><span>Total Nodes Rendered:</span><span class="stat-val" id="stat-total">0</span></div>
+    <div class="stat-line"><span>Baseline Dimmed:</span><span class="stat-val" id="stat-noise">0</span></div>
+    <div class="stat-line"><span>Stripped / Padding / Anomaly:</span><span class="alert-val" id="stat-anom">0</span></div>
+    <hr style="border-color: rgba(255,255,255,0.1); margin: 8px 0;">
+    <div id="hover-details" style="color: #94a3b8; line-height: 1.45;">
+      Hover over any orbiting packet node to inspect protocol, shell tier, byte length, and call-home vector.
+    </div>
+  </div>
+</div>
+
+<!-- 14-Shell Legend -->
+<div class="panel" id="legend-panel">
+  <h1>14-Shell Architecture (K &rarr; X)</h1>
+  <div id="legend-list"></div>
+</div>
+
+<!-- Three.js & OrbitControls via CDN -->
+<script src="https://cloudflare.com"></script>
+<script src="https://jsdelivr.net"></script>
+
+<script>
+/**
+ * 14-SHELL CONFIGURATION (7 Client/Outbound + 7 Server/Inbound)
+ * Zoomed-out spatial spacing so large packet clusters orbit cleanly.
+ */
+const SHELLS = [
+  // Inner Tier: Client / Outbound (Shells 1 - 7)
+  { id: 1,  code: 'K1', dir: 'CLIENT', layer: 'L1/L2 Link Out',     radius: 9,   color: 0x0ea5e9, protos: ['ARP', '802.11', 'EAPOL', 'LLDP'] },
+  { id: 2,  code: 'L1', dir: 'CLIENT', layer: 'L3 Network Out',     radius: 15,  color: 0x10b981, protos: ['IP', 'IPv6', 'ICMP', 'ICMPV6'] },
+  { id: 3,  code: 'M1', dir: 'CLIENT', layer: 'L4 Transport Out',   radius: 21,  color: 0xf59e0b, protos: ['TCP', 'UDP', 'SCTP'] },
+  { id: 4,  code: 'N1', dir: 'CLIENT', layer: 'L5 Session Out',     radius: 27,  color: 0xf97316, protos: ['SOCKS', 'RPC', 'NBSS'] },
+  { id: 5,  code: 'O1', dir: 'CLIENT', layer: 'L6 Crypto Out',      radius: 33,  color: 0x8b5cf6, protos: ['TLS', 'SSL', 'QUIC'] },
+  { id: 6,  code: 'P1', dir: 'CLIENT', layer: 'L7 App Out',         radius: 39,  color: 0xec4899, protos: ['DNS', 'HTTP', 'DHCP', 'NTP', 'MDNS'] },
+  { id: 7,  code: 'Q1', dir: 'CLIENT', layer: 'Client Edge/Pad',    radius: 45,  color: 0xf43f5e, protos: ['STRIPPED_OUT', 'PAD_OUT'] },
+
+  // Outer Tier: Server / Inbound (Shells 8 - 14)
+  { id: 8,  code: 'R2', dir: 'SERVER', layer: 'L1/L2 Link In',      radius: 53,  color: 0x38bdf8, protos: ['ARP_REP', 'BEACON', 'STP'] },
+  { id: 9,  code: 'S2', dir: 'SERVER', layer: 'L3 Network In',      radius: 60,  color: 0x34d399, protos: ['ICMP_REP', 'IGMP', 'IP_IN'] },
+  { id: 10, code: 'T2', dir: 'SERVER', layer: 'L4 Transport In',    radius: 67,  color: 0xfbbf24, protos: ['TCP_SYNACK', 'UDP_IN'] },
+  { id: 11, code: 'U2', dir: 'SERVER', layer: 'L5 Session In',      radius: 74,  color: 0xfb923c, protos: ['RPC_REP', 'SESSION_IN'] },
+  { id: 12, code: 'V2', dir: 'SERVER', layer: 'L6 Crypto In',       radius: 81,  color: 0xa78bfa, protos: ['TLS_SH', 'QUIC_IN'] },
+  { id: 13, code: 'W2', dir: 'SERVER', layer: 'L7 App / Home In',   radius: 88,  color: 0xf472b6, protos: ['DNS_ANS', 'HTTP_200', 'SSDP'] },
+  { id: 14, code: 'X2', dir: 'SERVER', layer: 'Anomaly / Crosstalk',radius: 96,  color: 0xff1e56, protos: ['MALFORMED', 'STRIPPED', 'PADDING', 'CROSSTALK', 'UNKNOWN'] }
+];
+
+const NOISE_PROTOS = new Set(['MDNS', 'SSDP', 'LLMNR', 'NBNS', 'BEACON', 'ARP']);
+
+// State
+let dimNoise = true;
+let showCallHome = true;
+let simRunning = true;
+let packetNodes = [];
+let callHomeLines = [];
+
+// Populate Legend
+const legendList = document.getElementById('legend-list');
+SHELLS.forEach(s => {
+  const hex = '#' + s.color.toString(16).padStart(6, '0');
+  const row = document.createElement('div');
+  row.className = 'shell-row';
+  row.innerHTML = `
+    <div>
+      <span class="swatch" style="background:${hex}"></span>
+      <strong>${s.code}</strong> · ${s.layer}
+    </div>
+    <span class="badge">${s.dir} (r=${s.radius})</span>
+  `;
+  legendList.appendChild(row);
+});
+
+// Scene Setup
+const container = document.getElementById('canvas-container');
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x060913, 0.0022);
+
+const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 1000);
+// Zoomed out to give 14 shells plenty of breathing room
+camera.position.set(0, 72, 168);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+container.appendChild(renderer.domElement);
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minDistance = 15;
+controls.maxDistance = 380;
+
+// Lighting
+scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+const pointLight = new THREE.PointLight(0x38bdf8, 1.5, 300);
+scene.add(pointLight);
+
+// Compact Central Nucleus (en1 / wifi1 Host Core)
+const coreGeo = new THREE.SphereGeometry(1.4, 24, 24);
+const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+scene.add(coreMesh);
+
+// Subtle Core Halo
+const haloGeo = new THREE.RingGeometry(1.9, 2.3, 32);
+const haloMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.6 });
+const haloMesh = new THREE.Mesh(haloGeo, haloMat);
+haloMesh.rotation.x = Math.PI / 2;
+scene.add(haloMesh);
+
+// Build 14 Concentric Orbital Rings
+const shellGroup = new THREE.Group();
+scene.add(shellGroup);
+
+SHELLS.forEach((s, idx) => {
+  const ringGeo = new THREE.RingGeometry(s.radius - 0.08, s.radius + 0.08, 128);
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: s.color,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: s.dir === 'CLIENT' ? 0.22 : 0.16
+  });
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+  // Slight orbital inclination variance for 3D depth
+  ring.rotation.x = Math.PI / 2 + ((idx % 3) - 1) * 0.04;
+  ring.rotation.y = ((idx % 4) - 1.5) * 0.03;
+  shellGroup.add(ring);
+});
+
+const packetGroup = new THREE.Group();
+scene.add(packetGroup);
+
+const vectorGroup = new THREE.Group();
+scene.add(vectorGroup);
+
+// Shared geometries for fast rendering of large packet groups
+const smallBallGeo = new THREE.SphereGeometry(0.55, 12, 12);
+const anomalyBallGeo = new THREE.OctahedronGeometry(0.95, 0);
+function clearPackets() {
+while (packetGroup.children.length) packetGroup.remove(packetGroup.children[0]);
+while (vectorGroup.children.length) vectorGroup.remove(vectorGroup.children[0]);
+packetNodes = [];
+callHomeLines = [];
+}
+/**
+• Classify a packet into one of the 14 Shells
+*/
+function classifyPacket(pkt) {
+const proto = (pkt.protocol || 'UNKNOWN').toUpperCase();
+const dir = (pkt.direction || 'CLIENT').toUpperCase();
+const isStripped = Boolean(pkt.stripped || (pkt.capLen && pkt.wireLen && pkt.capLen < pkt.wireLen));
+const isBadPad = Boolean(pkt.paddingAnomaly);
+const isCrosstalk = Boolean(pkt.crosstalk);
+if (isStripped || isBadPad || isCrosstalk || proto === 'MALFORMED') {
+return { shell: SHELLS[13], anomaly: true, noise: false }; // Shell 14 (X2)
+}
+const isNoise = NOISE_PROTOS.has(proto);
+// Match protocol to Client (0..6) or Server (7..13) tier
+const startIdx = dir === 'SERVER' ? 7 : 0;
+const endIdx = dir === 'SERVER' ? 13 : 6;
+for (let i = startIdx; i <= endIdx; i++) {
+if (SHELLS[i].protos.some(p => proto.includes(p))) {
+return { shell: SHELLS[i], anomaly: false, noise: isNoise };
+}
+}
+// Fallback by direction
+return { shell: dir === 'SERVER' ? SHELLS[12] : SHELLS[5], anomaly: false, noise: isNoise };
+}
+/**
+• Spawn Packet Node + Call-Home Vector to Central Host Core
+*/
+function addPacketNode(pkt) {
+const { shell, anomaly, noise } = classifyPacket(pkt);
+const theta = Math.random() * Math.PI * 2;
+const phi = (Math.random() - 0.5) * 0.22; // Keep near orbital plane with slight 3D spread
+const mat = new THREE.MeshBasicMaterial({
+color: anomaly ? 0xff1e56 : shell.color,
+transparent: true,
+opacity: (noise && dimNoise) ? 0.16 : 0.92
+});
+const mesh = new THREE.Mesh(anomaly ? anomalyBallGeo : smallBallGeo, mat);
+const r = shell.radius + (Math.random() - 0.5) * 1.4;
+mesh.position.set(
+r * Math.cos(theta) * Math.cos(phi),
+r * Math.sin(phi),
+r * Math.sin(theta) * Math.cos(phi)
+);
+mesh.userData = {
+pkt,
+shell,
+anomaly,
+noise,
+radius: r,
+angle: theta,
+phi,
+speed: (0.002 + Math.random() * 0.004) * (shell.dir === 'CLIENT' ? 1 : -1)
+};
+packetGroup.add(mesh);
+packetNodes.push(mesh);
+// "All packets must call home" — faint vector line back to core (0,0,0)
+if (showCallHome && (!noise || !dimNoise || anomaly)) {
+const lineGeo = new THREE.BufferGeometry().setFromPoints([
+new THREE.Vector3(0, 0, 0),
+mesh.position.clone()
+]);
+const lineMat = new THREE.LineBasicMaterial({
+color: anomaly ? 0xff1e56 : shell.color,
+transparent: true,
+opacity: anomaly ? 0.45 : 0.12
+});
+const line = new THREE.Line(lineGeo, lineMat);
+vectorGroup.add(line);
+callHomeLines.push({ line, mesh });
+}
+}
+function updateStats() {
+const total = packetNodes.length;
+const noiseCount = packetNodes.filter(n => n.userData.noise).length;
+const anomCount = packetNodes.filter(n => n.userData.anomaly).length;
+document.getElementById('stat-total').textContent = total;
+document.getElementById('stat-noise').textContent = noiseCount;
+document.getElementById('stat-anom').textContent = anomCount;
+}
+/**
+• Generate Realistic Normalized Network Traffic + Edge Cases for Testing
+*/
+function populateSimulatedCapture() {
+clearPackets();
+const sampleTypes = [
+{ protocol: '802.11', direction: 'CLIENT', len: 64, src: 'en1:local', dst: 'AP:bssid' },
+{ protocol: 'ARP', direction: 'CLIENT', len: 42, src: '192.168.1.42', dst: 'Broadcast' },
+{ protocol: 'MDNS', direction: 'CLIENT', len: 118, src: '192.168.1.42', dst: '224.0.0.251' },
+{ protocol: 'TCP', direction: 'CLIENT', len: 1420, src: '192.168.1.42:51422', dst: '172.67.14.10:443' },
+{ protocol: 'TLS', direction: 'CLIENT', len: 517, src: '192.168.1.42:51422', dst: '172.67.14.10:443' },
+{ protocol: 'QUIC', direction: 'CLIENT', len: 1250, src: '192.168.1.42:60112', dst: '142.250.180.14:443' },
+{ protocol: 'DNS', direction: 'CLIENT', len: 74, src: '192.168.1.42:55210', dst: '1.1.1.1:53' },
+{ protocol: 'DNS_ANS', direction: 'SERVER', len: 146, src: '1.1.1.1:53', dst: '192.168.1.42:55210' },
+{ protocol: 'TLS_SH', direction: 'SERVER', len: 1380, src: '172.67.14.10:443', dst: '192.168.1.42:51422' },
+{ protocol: 'HTTP_200', direction: 'SERVER', len: 1460, src: '104.18.22.4:443', dst: '192.168.1.42:51900' },
+{ protocol: 'SSDP', direction: 'SERVER', len: 310, src: '192.168.1.1', dst: '239.255.255.250' },
+// Stripped / Padding / Crosstalk test frames
+{ protocol: 'TCP', direction: 'SERVER', len: 54, capLen: 54, wireLen: 1460, stripped: true, note: 'Stripped Payload (cap_len < len)' },
+{ protocol: 'ETH_PAD', direction: 'SERVER', len: 64, paddingAnomaly: true, note: 'Non-Zero Trailing Padding Bytes' },
+{ protocol: '802.11', direction: 'SERVER', len: 128, crosstalk: true, note: 'Foreign BSSID Bleed / Crosstalk' }
+];
+for (let i = 0; i < 240; i++) {
+const template = sampleTypes[i % sampleTypes.length];
+addPacketNode({ ...template, id: i + 1 });
+}
+updateStats();
+}
+/**
+• Parse Wireshark JSON ("Export Packet Dissections -> As JSON") or CSV
+*/
+document.getElementById('file-upload').addEventListener('change', (e) => {
+const file = e.target.files[0];
+if (!file) return;
+simRunning = false;
+document.getElementById('btn-sim').classList.remove('active');
+const reader = new FileReader();
+reader.onload = (evt) => {
+clearPackets();
+const text = evt.target.result.trim();
+try {
+if (file.name.endsWith('.json')) {
+const raw = JSON.parse(text);
+const packets = Array.isArray(raw) ? raw : [];
+packets.slice(0, 1500).forEach((item, idx) => {
+const layers = item._source?.layers || {};
+const frame = layers.frame || {};
+const protos = (frame['frame.protocols'] || 'unknown').split(':');
+const topProto = protos[protos.length - 1].toUpperCase();
+const wireLen = parseInt(frame['frame.len'] || 64, 10);
+const capLen = parseInt(frame['frame.cap_len'] || wireLen, 10);
+const ipSrc = layers.ip?.['ip.src'] || layers.ipv6?.['ipv6.src'] || '';
+const isOutbound = ipSrc.startsWith('192.168.') || ipSrc.startsWith('10.') || ipSrc.startsWith('172.');
+addPacketNode({
+id: idx + 1,
+protocol: topProto,
+direction: isOutbound ? 'CLIENT' : 'SERVER',
+len: wireLen,
+capLen,
+wireLen,
+stripped: capLen < wireLen,
+paddingAnomaly: Boolean(layers.eth?.['eth.trailer']),
+src: ipSrc || 'L2-Frame',
+dst: layers.ip?.['ip.dst'] || 'Broadcast'
+});
+});
+} else {
+// Basic Wireshark CSV parsing: "No.","Time","Source","Destination","Protocol","Length","Info"
+const lines = text.split(/\r?\n/).slice(1);
+lines.slice(0, 1500).forEach((line, idx) => {
+const cols = line.split(',').map(c => c.replace(/^"|"$/g, ''));
+if (cols.length < 6) return;
+const src = cols[2];
+const isOutbound = src.startsWith('192.168.') || src.startsWith('10.');
+addPacketNode({
+id: idx + 1,
+src,
+dst: cols[3],
+protocol: cols[4],
+len: parseInt(cols[5], 10) || 64,
+direction: isOutbound ? 'CLIENT' : 'SERVER',
+note: cols[6] || ''
+});
+});
+}
+updateStats();
+} catch (err) {
+alert('Could not parse file. Please export from Wireshark via File > Export Packet Dissections > As JSON or CSV.');
+}
+};
+reader.readAsText(file);
+});
+// UI Buttons
+document.getElementById('iface-select').addEventListener('change', (e) => {
+document.getElementById('stat-iface').textContent = e.target.value;
+});
+document.getElementById('btn-sim').addEventListener('click', (e) => {
+simRunning = !simRunning;
+e.target.classList.toggle('active', simRunning);
+if (simRunning && packetNodes.length === 0) populateSimulatedCapture();
+});
+document.getElementById('btn-noise').addEventListener('click', (e) => {
+dimNoise = !dimNoise;
+e.target.textContent = Dim Baseline Noise: ${dimNoise ? 'ON' : 'OFF'};
+packetNodes.forEach(mesh => {
+const { noise, anomaly } = mesh.userData;
+mesh.material.opacity = (noise && dimNoise && !anomaly) ? 0.16 : 0.92;
+});
+});
+document.getElementById('btn-home').addEventListener('click', (e) => {
+showCallHome = !showCallHome;
+e.target.textContent = Call-Home Vectors: ${showCallHome ? 'ON' : 'OFF'};
+vectorGroup.visible = showCallHome;
+});
+document.getElementById('btn-reset').addEventListener('click', () => {
+camera.position.set(0, 72, 168);
+controls.target.set(0, 0, 0);
+});
+// Raycaster Hover Inspector
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+const hoverBox = document.getElementById('hover-details');
+window.addEventListener('mousemove', (event) => {
+mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+raycaster.setFromCamera(mouse, camera);
+const hits = raycaster.intersectObjects(packetNodes);
+if (hits.length > 0) {
+const { pkt, shell, anomaly } = hits[0].object.userData;
+hoverBox.innerHTML = <strong style="color:#fff;">Shell ${shell.code} (${shell.layer})</strong><br/> Protocol: <span style="color:#38bdf8;">${pkt.protocol}</span> | Dir: ${shell.dir}<br/> Route: ${pkt.src || '?'} &rarr; ${pkt.dst || '?'}<br/> Frame Len: ${pkt.len || '?'} bytes ${anomaly ?ALERT: ${pkt.note || 'Stripped/Padding Anomaly'}: ''};
+}
+});
+window.addEventListener('resize', () => {
+camera.aspect = window.innerWidth / window.innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(window.innerWidth, window.innerHeight);
+});
+// Animation Loop
+function animate() {
+requestAnimationFrame(animate);
+controls.update();
+if (simRunning) {
+packetNodes.forEach(mesh => {
+const d = mesh.userData;
+d.angle += d.speed;
+mesh.position.x = d.radius * Math.cos(d.angle) * Math.cos(d.phi);
+mesh.position.z = d.radius * Math.sin(d.angle) * Math.cos(d.phi);
+});
+// Update call-home vectors to track orbiting nodes
+if (showCallHome) {
+callHomeLines.forEach(({ line, mesh }) => {
+const pos = line.geometry.attributes.position.array;
+pos[3] = mesh.position.x;
+pos[4] = mesh.position.y;
+pos[5] = mesh.position.z;
+line.geometry.attributes.position.needsUpdate = true;
+});
+}
+}
+renderer.render(scene, camera);
+}
+// Start with simulated 14-shell traffic ready to inspect
+populateSimulatedCapture();
+animate();
+</script>
+</body>
+</html>
