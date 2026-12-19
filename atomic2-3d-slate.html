@@ -356,14 +356,19 @@ const nowMs = performance.now([]);
 const baseNotes = [329.63, 440.0, 554.37];
 electrons.forEach(function(el) {
 el.phase = (el.phase + el.speed) % (Math.PI * 2);
-const p3 = shellInfinityPoint(el.shell, el.phase);
-const distCore = Math.hypot(p3.x, p3.y, p3.z);
-if (distCore < 16 && (nowMs - lastNoteMs) > 140) {
-lastNoteMs = nowMs;
-pulseEnergy = 0.7;
-shellFlash[el.shellIdx] = 1.0;
-playTone(baseNotes[el.shellIdx], 0.25, "sine");
-}
+      if (!shellHeld[el.shellIdx]) {
+        el.phase = (el.phase + el.speed) % (Math.PI * 2);
+      }
+      const p3 = shellInfinityPoint(el.shell, el.phase);
+      const distCore = Math.hypot(p3.x, p3.y, p3.z);
+
+      if (!shellHeld[el.shellIdx] && distCore < 16 && (nowMs - lastNoteMs) > 140) {
+        lastNoteMs = nowMs;
+        pulseEnergy = 0.7;
+        shellFlash[el.shellIdx] = 1.0;
+        playTone(baseNotes[el.shellIdx], 0.25, "sine");
+      }
+
 const p2 = project3D(p3.x, p3.y, p3.z, cv.width, cv.height, 680);
 el.trail.push({ sx: p2.sx, sy: p2.sy });
 if (el.trail.length > 22) el.trail.shift();
