@@ -1,10 +1,10 @@
 const SLOTS = [
-  { id: "00", file: "index.html", cls: "TEXT",  desc: "Master 7-Bit Shell & Hub", link: "x-cusp-palette-hypocycloid.html" },
-  { id: "01", file: "slate.css",  cls: "TEXT",  desc: "Theme Grid & Tokens",      link: "palette-slate.html" },
-  { id: "02", file: "core.js",    cls: "TEXT",  desc: "Rename7 & Cusp Engine",    link: "rename7-web.html" },
-  { id: "03", file: "image.jpg",  cls: "MEDIA", desc: "Base Image (PNG if Alpha)",link: "b64-slate.html" },
-  { id: "04", file: "audio.mp3",  cls: "MEDIA", desc: "Audio Cue Stream",         link: "hud-reticle.html" },
-  { id: "05", file: "video.mp4",  cls: "MEDIA", desc: "Video Loop Stream",        link: "tri-cusp-hypocycloid.html" }
+  { id: "00", file: "index.html", cls: "TEXT",  desc: "Master 7-Bit Shell & Hub", link: "../x-cusp-palette-hypocycloid.html" },
+  { id: "01", file: "slate.css",  cls: "TEXT",  desc: "Theme Grid & Tokens",      link: "../palette-slate.html" },
+  { id: "02", file: "core.js",    cls: "TEXT",  desc: "Rename7 & Cusp Engine",    link: "../rename7-web.html" },
+  { id: "03", file: "image.jpg",  cls: "MEDIA", desc: "Base Image (PNG if Alpha)",link: "../b64-slate.html" },
+  { id: "04", file: "audio.mp3",  cls: "MEDIA", desc: "Audio Cue Stream",         link: "../hud-reticle.html" },
+  { id: "05", file: "video.mp4",  cls: "MEDIA", desc: "Video Loop Stream",        link: "../tri-cusp-hypocycloid.html" }
 ];
 
 const CRC_TAB = (function() {
@@ -23,8 +23,17 @@ function crc32(u8) {
   return ((c ^ 0xFFFFFFFF) >>> 0).toString(16).toUpperCase().padStart(8, "0");
 }
 
+function fallbackPng(imgEl) {
+  if (!imgEl.dataset.triedPng) {
+    imgEl.dataset.triedPng = "1";
+    imgEl.src = "image.png";
+    document.getElementById("img-lbl").textContent = "image.png";
+  }
+}
+
 function renderSlots() {
   const host = document.getElementById("slot-grid");
+  host.innerHTML = "";
   SLOTS.forEach(function(s) {
     const div = document.createElement("div");
     div.className = "card";
@@ -43,7 +52,7 @@ document.getElementById("stack-in").addEventListener("change", async function(e)
   if (!files.length) return;
   let errors = 0;
   const rows = [
-    "# SLATE 6-LAYER MULTIPAR 3.0 & RENAME7 MANIFEST (7-BIT ASCII)",
+    "# SLATE bV.0.0.1a MULTIPAR 3.0 & RENAME7 MANIFEST (7-BIT ASCII)",
     "# CLASS|FILENAME|BYTES|MAX_BYTE|CRC32|STATUS"
   ];
 
@@ -54,7 +63,18 @@ document.getElementById("stack-in").addEventListener("change", async function(e)
     let maxB = 0;
     for (let i = 0; i < buf.length; i++) if (buf[i] > maxB) maxB = buf[i];
 
-    // Rename7 7-bit filename + TEXT 0-127 gate
+    // Live-bind selected local media into the 3-channel stage
+    if (ext === "jpg" || ext === "jpeg" || ext === "png") {
+      document.getElementById("stage-img").src = URL.createObjectURL(f);
+      document.getElementById("img-lbl").textContent = f.name;
+    } else if (ext === "mp3" || ext === "wav" || ext === "m4a") {
+      document.getElementById("stage-aud").src = URL.createObjectURL(f);
+      document.getElementById("aud-lbl").textContent = f.name;
+    } else if (ext === "mp4" || ext === "m4v" || ext === "webm") {
+      document.getElementById("stage-vid").src = URL.createObjectURL(f);
+      document.getElementById("vid-lbl").textContent = f.name;
+    }
+
     let asciiName = true;
     for (let i = 0; i < f.name.length; i++) if (f.name.charCodeAt(i) > 127) asciiName = false;
     const pass = asciiName && (cls !== "TEXT" || maxB <= 127);
