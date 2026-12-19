@@ -306,9 +306,9 @@ const totalArc = (8 * (maxK - 1) / maxK) * fixedR;
 const singleCuspArc = totalArc / maxK;
 const rolledDist = totalArc * revFrac;
 // Triangulate anchor points across all active nested layers n = 2..maxK
-const anchors = [];
-const radialSeq = [];
-const chordSeq = [];
+const anchors = ([]);
+const radialSeq = ([]);
+const chordSeq = ([]);
 for (let n = 2; n <= maxK; n++) {
 const pt = getLayerAnchor(n, maxK, time, true);
 const wx = pt.x * fixedR;
