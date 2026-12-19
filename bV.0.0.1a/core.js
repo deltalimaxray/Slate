@@ -1,3 +1,62 @@
+function setGateState(color, text) {
+  const pill = document.getElementById("gate-pill");
+  if (pill) pill.className = "gate-pill " + color;
+  document.getElementById("gate-stat").textContent = text;
+}
+
+async function auditBuffers(items) {
+  let errors = 0;
+  const rows = [
+    "# SLATE bV.0.0.1a MULTIPAR 3.0 & RENAME7 MANIFEST (7-BIT ASCII)",
+    "# CLASS|FILENAME|BYTES|MAX_BYTE|CRC32|STATUS"
+  ];
+
+  for (const item of items) {
+    const buf = item.buf;
+    const name = item.name;
+    const ext = name.split(".").pop().toLowerCase();
+    const cls = (["html", "css", "js", "txt", "dat"].indexOf(ext) !== -1) ? "TEXT" : "MEDIA";
+    let maxB = 0;
+    for (let i = 0; i < buf.length; i++) if (buf[i] > maxB) maxB = buf[i];
+
+    let asciiName = true;
+    for (let i = 0; i < name.length; i++) if (name.charCodeAt(i) > 127) asciiName = false;
+    const pass = asciiName && (cls !== "TEXT" || maxB <= 127);
+    if (!pass) errors++;
+
+    rows.push(cls + "|" + name + "|" + buf.length + "|" + maxB + "|" + crc32(buf) + "|" + (pass ? "PASS" : "ERR"));
+  }
+
+  if (errors === 0) {
+    setGateState("green", "GATE: PASS (0 ERR)");
+    parityDat = rows.join("\n");
+  } else {
+    setGateState("red", "GATE: LOCKED (" + errors + " ERR)");
+    parityDat = "";
+  }
+  document.getElementById("audit-log").textContent = rows.join("\n");
+}
+
+async function auditHostedStack() {
+  setGateState("amber", "GATE: SCANNING...");
+  const targets = ["index.html", "slate.css", "core.js", "image.jpg", "audio.mp3", "video.mp4"];
+  const loaded = [];
+
+  for (let i = 0; i < targets.length; i++) {
+    let fname = targets[i];
+    let res = await fetch(fname);
+    if (!res.ok && fname === "image.jpg") {
+      fname = "image.png";
+      res = await fetch(fname);
+    }
+    if (res.ok) {
+      const ab = await res.arrayBuffer();
+      loaded.push({ name: fname, buf: new Uint8Array(ab) });
+    }
+  }
+  if (loaded.length) await auditBuffers(loaded);
+}
+
 const SLOTS = [
   { id: "00", file: "index.html", cls: "TEXT",  desc: "Master 7-Bit Shell & Hub", link: "../x-cusp-palette-hypocycloid.html" },
   { id: "01", file: "slate.css",  cls: "TEXT",  desc: "Theme Grid & Tokens",      link: "../palette-slate.html" },
