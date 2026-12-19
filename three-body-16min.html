@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="US-ASCII">
+  <title>Slate - Three-Body Infinity Loop (16 Nodes / 16 Min)</title>
+  <style>
+    body { margin: 0; background: #0a0d10; color: #c9d1d9; font: 12px monospace; padding: 16px; }
+    .box { max-width: 960px; margin: 0 auto; border: 1px solid #30363d; background: #0d1117; padding: 14px; }
+    .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #30363d; padding-bottom: 8px; margin-bottom: 12px; }
+    h1 { margin: 0; font-size: 14px; color: #ffbe29; }
+    .bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; background: #161b22; padding: 8px; border: 1px solid #30363d; }
+    select, button {
+      background: #21262d; color: #c9d1d9; border: 1px solid #30363d;
+      padding: 5px 10px; font: 12px monospace; cursor: pointer;
+    }
+    button:hover { border-color: #ffbe29; }
+    canvas { width: 100%; height: 440px; background: #0a0d10; border: 1px solid #30363d; display: block; }
+    .nodes { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin-top: 10px; }
+    .node { border: 1px solid #30363d; background: #161b22; padding: 5px; text-align: center; }
+    .node.active { border-color: #ffbe29; background: #8d153a; color: #ffbe29; font-weight: bold; }
+    .node.done { border-color: #00534e; color: #3fb950; }
+  </style>
+</head>
+<body>
+<div class="box">
+  <div class="hdr">
+    <h1>[SLATE 3-BODY] Figure-Eight Infinity Orbit (16 Nodes | 16-Minute Cycle)</h1>
+    <span id="clock">ELAPSED: 00:00 / 16:00 (0.00%)</span>
+  </div>
+
+  <div class="bar">
+    <label>Time Scale:
+      <select id="speed">
+        <option value="1" selected>1x Real-Time (16 Min Loop)</option>
+        <option value="10">10x Preview (96 Sec Loop)</option>
+        <option value="60">60x Fast Check (16 Sec Loop)</option>
+      </select>
+    </label>
+    <button type="button" onclick="toggleRun()" id="run-btn">Pause</button>
+    <button type="button" onclick="resetOrbit()">Reset (00:00)</button>
+    <span id="node-stat">ACTIVE NODE: 00 / 15</span>
+  </div>
+
+  <canvas id="cv" width="920" height="440"></canvas>
+  <div class="nodes" id="node-grid"></div>
+</div>
+
+<script>
+  const cv = document.getElementById("cv");
+  const ctx = cv.getContext("2d");
+
+  // Exact Chenciner-Montgomery Figure-Eight initial conditions (period T = 6.32591398)
+  const PERIOD_T = 6.32591398;
+  const LOOP_SECONDS = 960.0; // 16 minutes exact (60s per node across 16 nodes)
+  const BODY_COLORS = ["#FFBE29", "#00D8FF", "#EB7400"];
+
+  let bodies = [];
+  let trails = [[], [], []];
+  let nodeCoords = [];
+  let simTime = 0; // Normalized dimensionless physics time (0 .. PERIOD_T)
+  let running = true;
+  let lastWallMs = performance.now();
+
+  function initBodies() {
+    const x1 = 0.97000436, y1 = -0.24308753;
+    const vx3 = -0.93240737, vy3 = -0.86473146;
+    return [
+      { x:  x1, y:  y1, vx: -vx3 / 2, vy: -vy3 / 2 },
+      { x: -x1, y: -y1, vx: -vx3 / 2, vy: -vy3 / 2 },
+      { x:   0, y:   0, vx:  vx3,     vy:  vy3 }
+    ];
+  }
+
+  function accel(state) {
+    const a = [{ ax: 0, ay: 0 }, { ax: 0, ay: 0 }, { ax: 0, ay: 0 }];
+    for (let i = 0; i < 3; i++) {
+      for (let j = i + 1; j < 3; j++) {
+        const dx = state[j].x - state[i].x;
+        const dy = state[j].y - state[i].y;
+        const r2 = dx * dx + dy * dy;
+        const invR3 = 1.0 / (r2 * Math.sqrt(r2));
+        const fx = dx * invR3;
+        const fy = dy * invR3;
+        a[i].ax += fx; a[i].ay += fy;
+        a[j].ax -= fx; a[j].ay -= fy;
+      }
+    }
+    return a;
+  }
+
+  // 4th-Order Runge-Kutta step for high orbital stability
+  function rk4Step(st, dt) {
+    const clone = function(s) { return s.map(function(b) { return { x: b.x, y: b.y, vx: b.vx, vy: b.vy }; }); };
+    const k1a = accel(st);
+    const s2 = clone(st);
+    for (let i = 0; i < 3; i++) {
+      s2[i].x += st[i].vx * dt * 0.5; s2[i].y += st[i].vy * dt * 0.5;
+      s2[i].vx += k1a[i].ax * dt * 0.5; s2[i].vy += k1a[i].ay * dt * 0.5;
+    }
+    const k2a = accel(s2);
+    const s3 = clone(st);
+    for (let i = 0; i < 3; i++) {
+      s3[i].x += s2[i].vx * dt * 0.5; s3[i].y += s2[i].vy * dt * 0.5;
+      s3[i].vx += k2a[i].ax * dt * 0.5; s3[i].vy += k2a[i].ay * dt * 0.5;
+    }
+    const k3a = accel(s3);
+    const s4 = clone(st);
+    for (let i = 0; i < 3; i++) {
+      s4[i].x += s3[i].vx * dt; s4[i].y += s3[i].vy * dt;
+      s4[i].vx += k3a[i].ax * dt; s4[i].vy += k3a[i].ay * dt;
+    }
+    const k4a = accel(s4);
+    for (let i = 0; i < 3; i++) {
+      st[i].x += (dt / 6) * (st[i].vx + 2 * s2[i].vx + 2 * s3[i].vx + s4[i].vx);
+      st[i].y += (dt / 6) * (st[i].vy + 2 * s2[i].vy + 2 * s3[i].vy + s4[i].vy);
+      st[i].vx += (dt / 6) * (k1a[i].ax + 2 * k2a[i].ax + 2 * k3a[i].ax + k4a[i].ax);
+      st[i].vy += (dt / 6) * (k1a[i].ay + 2 * k2a[i].ay + 2 * k3a[i].ay + k4a[i].ay);
+    }
+  }
+
+  // Precompute the 16 exact node coordinates around one full PERIOD_T orbit
+  function compute16Nodes() {
+    const temp = initBodies();
+    const totalSteps = 1600;
+    const dt = PERIOD_T / totalSteps;
+    nodeCoords = [];
+    for (let s = 0; s < totalSteps; s++) {
+      if (s % 100 === 0) {
+        nodeCoords.push({ idx: s / 100, x: temp[0].x, y: temp[0].y });
+      }
+      rk4Step(temp, dt);
+    }
+  }
+
+  function resetOrbit() {
+    bodies = initBodies();
+    trails = [[], [], []];
+    simTime = 0;
+    lastWallMs = performance.now();
+  }
+
+  function toggleRun() {
+    running = !running;
+    lastWallMs = performance.now();
+    document.getElementById("run-btn").textContent = running ? "Pause" : "Resume";
+  }
+
+  function formatMMSS(sec) {
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  }
+
+  function render(nowMs) {
+    requestAnimationFrame(render);
+    const wallDt = (nowMs - lastWallMs) / 1000;
+    lastWallMs = nowMs;
+
+    if (running) {
+      const mult = parseFloat(document.getElementById("speed").value);
+      // Map wall-clock seconds (960s = 16m) onto dimensionless orbital period PERIOD_T
+      const physDt = (wallDt * mult / LOOP_SECONDS) * PERIOD_T;
+      const subSteps = 12;
+      for (let k = 0; k < subSteps; k++) {
+        rk4Step(bodies, physDt / subSteps);
+      }
+      simTime = (simTime + physDt) % PERIOD_T;
+    }
+
+    const cycleFrac = simTime / PERIOD_T;
+    const elapsedSec = cycleFrac * LOOP_SECONDS;
+    const activeNode = Math.floor(cycleFrac * 16) % 16;
+
+    document.getElementById("clock").textContent =
+      "ELAPSED: " + formatMMSS(elapsedSec) + " / 16:00 (" + (cycleFrac * 100).toFixed(2) + "%)";
+    document.getElementById("node-stat").textContent =
+      "ACTIVE NODE: " + String(activeNode).padStart(2, "0") + " / 15";
+
+    // Draw canvas
+    const cx = cv.width / 2;
+    const cy = cv.height / 2;
+    const scaleX = 360;
+    const scaleY = 360;
+
+    ctx.fillStyle = "#0a0d10";
+    ctx.fillRect(0, 0, cv.width, cv.height);
+
+    // 1. Draw the 16-Node Infinity Loop skeleton & node markers
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    nodeCoords.forEach(function(nd, i) {
+      const px = cx + nd.x * scaleX;
+      const py = cy + nd.y * scaleY;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+    ctx.stroke();
+
+    nodeCoords.forEach(function(nd) {
+      const px = cx + nd.x * scaleX;
+      const py = cy + nd.y * scaleY;
+      const isCur = (nd.idx === activeNode);
+      ctx.fillStyle = isCur ? "#FFBE29" : "#15667A";
+      ctx.beginPath();
+      ctx.arc(px, py, isCur ? 5.5 : 3.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = isCur ? "#FFBE29" : "#8b949e";
+      ctx.font = "10px monospace";
+      ctx.fillText(String(nd.idx).padStart(2, "0"), px + 7, py + 3);
+    });
+
+    // 2. Draw the 3 orbiting bodies and their figure-eight trails
+    for (let b = 0; b < 3; b++) {
+      const px = cx + bodies[b].x * scaleX;
+      const py = cy + bodies[b].y * scaleY;
+      if (running) {
+        trails[b].push({ x: px, y: py });
+        if (trails[b].length > 260) trails[b].shift();
+      }
+
+      ctx.strokeStyle = BODY_COLORS[b];
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let t = 0; t < trails[b].length; t++) {
+        if (t === 0) ctx.moveTo(trails[b][t].x, trails[b][t].y);
+        else ctx.lineTo(trails[b][t].x, trails[b][t].y);
+      }
+      ctx.stroke();
+
+      ctx.fillStyle = BODY_COLORS[b];
+      ctx.beginPath();
+      ctx.arc(px, py, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 3. Update 16-node status grid
+    const grid = document.getElementById("node-grid");
+    grid.innerHTML = "";
+    for (let n = 0; n < 16; n++) {
+      const div = document.createElement("div");
+      div.className = "node" + (n === activeNode ? " active" : (n < activeNode ? " done" : ""));
+      div.textContent = "N" + String(n).padStart(2, "0") + " (" + n + "m)";
+      grid.appendChild(div);
+    }
+  }
+
+  compute16Nodes();
+  resetOrbit();
+  requestAnimationFrame(render);
+</script>
+</body>
+</html>
