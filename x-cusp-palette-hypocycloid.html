@@ -470,15 +470,26 @@ renderFrame();
     return whole * (10n ** 18n) + BigInt(fracStr || "0");
   }
 
-    // 2. Replace your entire updateSpoolBox() function with this:
 function updateSpoolBox(kMax, theta) {
   const digits = parseInt(document.getElementById("dec-prec").value, 10) || 32;
   const rawTxt = document.getElementById("spool-len").value;
   const bankKey = document.getElementById("bank-ratio").value;
-  const divisors = { "1": 1000000n, "2": 2000000n, "3": 3000000n, "4": 4000000n, "phi": 1618034n };
-  const tags = { "1": "1:1 BANK A", "2": "2x 1:1 A:B", "3": "3x 1:1:1 A:B:C", "4": "4x A:B:C:D", "phi": "1:1.618 PHI" };
+  const divisors = {
+    "1":   1000000000000000n,
+    "2":   2000000000000000n,
+    "3":   3000000000000000n,
+    "4":   4000000000000000n,
+    "phi": 1618033988749895n
+  };
+  const tags = {
+    "1":   "1:1 [BANK A]",
+    "2":   "2x 1:1 [BANK A | BANK B]",
+    "3":   "3x 1:1:1 [BANK A | BANK B | BANK C]",
+    "4":   "4x 1:1:1:1 [BANK A | B | C | D]",
+    "phi": "1:1.618 [GOLDEN RATIO]"
+  };
   const totalFixed = parseDecimalBig(rawTxt);
-  const bankFixed = (totalFixed * 1000000n) / (divisors[bankKey] || 1000000n);
+  const bankFixed = (totalFixed * 1000000000000000n) / (divisors[bankKey] || 1000000000000000n);
   const unit = 10n ** 18n;
   const turn = (((theta % (Math.PI * 2)) + (Math.PI * 2)) % (Math.PI * 2)) / (Math.PI * 2);
   const turnNum = BigInt(Math.round(turn * 1e12));
@@ -498,21 +509,6 @@ function updateSpoolBox(kMax, theta) {
   lastSpoolText = outRows.join("\n");
   document.getElementById("spool-out").textContent = lastSpoolText;
 }
-    const spoolScaled = parseDecimalBig(spoolInput);
-    const bankDiv = BANK_DIVS[selBank] || 1000000000000000n;
-    const containedScaled = (spoolScaled * 1000000000000000n) / bankDiv;
-    const unitScale = 10n ** 18n;
-
-    const revFrac = (((time % (Math.PI * 2)) + (Math.PI * 2)) % (Math.PI * 2)) / (Math.PI * 2);
-    const revScaled = BigInt(Math.round(revFrac * 1e15));
-    const revDen = 1000000000000000n;
-
-    const BANK_DIVS = { "1": 1000000n, "2": 2000000n, "3": 3000000n, "4": 4000000n, "phi": 1618034n };
-    const selBank = document.getElementById("bank-ratio").value;
-    const bankDiv = BANK_DIVS[selBank] || 1000000n;
-    const bankScaled = (spoolScaled * 1000000n) / bankDiv;
-    const perCuspNum = bankScaled * 8n * (kBig - 1n);
-    const perCuspDen = unitScale * kBig * kBig;
     
     const lines = [
       "# SPOOL TELEMETRY (" + prec + " DECIMAL PRECISION | " + BANK_LABELS[selBank] + " | CYCLE: " + (revFrac * 100).toFixed(4) + "%)",
