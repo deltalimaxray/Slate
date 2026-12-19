@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="US-ASCII">
+  <title>Slate - Animated Nested Hypocycloid Generator</title>
+  <style>
+    body { margin: 0; background: #060a0d; color: #c9d1d9; font: 12px monospace; padding: 16px; }
+    .box { max-width: 920px; margin: 0 auto; border: 1px solid #30363d; background: #0d1117; padding: 14px; }
+    .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #30363d; padding-bottom: 8px; margin-bottom: 12px; }
+    h1 { margin: 0; font-size: 14px; color: #00d8ff; }
+    .grid { display: grid; grid-template-columns: 300px 1fr; gap: 14px; }
+    .panel { border: 1px solid #30363d; background: #161b22; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+    label { display: flex; flex-direction: column; gap: 4px; }
+    input[type="range"] { width: 100%; accent-color: #00d8ff; }
+    select, button {
+      background: #21262d; color: #c9d1d9; border: 1px solid #30363d;
+      padding: 6px 8px; font: 12px monospace; cursor: pointer;
+    }
+    button:hover { border-color: #00d8ff; }
+    .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    canvas { width: 100%; height: 480px; background: #060a0d; border: 1px solid #30363d; display: block; }
+    .formula { background: #060a0d; border: 1px solid #30363d; padding: 8px; color: #fae842; line-height: 1.4; }
+    .swatches { display: flex; gap: 4px; height: 22px; }
+    .swatches div { flex: 1; border: 1px solid #30363d; }
+  </style>
+</head>
+<body>
+<div class="box">
+  <div class="hdr">
+    <h1>[SLATE HYPOCYCLOID] Nested Formula &amp; Palette Phase Engine</h1>
+    <span id="status">RUNNING</span>
+  </div>
+
+  <div class="grid">
+    <div class="panel">
+      <label>Palette Preset:
+        <select id="preset" onchange="applyPreset()">
+          <option value="cyangrid">Cyan Grid (5 Colors)</option>
+          <option value="oracle">Oracle / MySQL (5 Colors)</option>
+          <option value="ghostmagnet">Ghost + Dream Magnet (5 Colors)</option>
+          <option value="halcyon">Halcyon 119408 (5 Colors)</option>
+          <option value="elemental">Elemental (5 Colors)</option>
+        </select>
+      </label>
+
+      <div class="swatches" id="swatch-bar"></div>
+
+      <label>Nested Rings (Depth 1-5): <span id="v-nest">5</span>
+        <input id="nest" type="range" min="1" max="5" value="5" oninput="resetTrace()">
+      </label>
+
+      <label>Outer Radius (R): <span id="v-R">150</span>
+        <input id="rad-R" type="range" min="60" max="200" value="150" oninput="resetTrace()">
+      </label>
+
+      <label>Inner Rolling Radius (r): <span id="v-r">45</span>
+        <input id="rad-r" type="range" min="10" max="120" value="45" oninput="resetTrace()">
+      </label>
+
+      <label>Pen Offset Distance (d): <span id="v-d">65</span>
+        <input id="pen-d" type="range" min="10" max="140" value="65" oninput="resetTrace()">
+      </label>
+
+      <label>Angular Speed: <span id="v-spd">0.04</span>
+        <input id="spd" type="range" min="1" max="15" value="4" oninput="updateLabels()">
+      </label>
+
+      <div class="btn-row">
+        <button type="button" onclick="togglePlay()" id="play-btn">Pause</button>
+        <button type="button" onclick="resetTrace()">Clear &amp; Redraw</button>
+      </div>
+
+      <div class="formula" id="eq-readout">
+        x(t) = (R - r)*cos(t) + d*cos(((R - r)/r)*t)<br>
+        y(t) = (R - r)*sin(t) - d*sin(((R - r)/r)*t)
+      </div>
+    </div>
+
+    <canvas id="cv" width="580" height="480"></canvas>
+  </div>
+</div>
+
+<script>
+  const PALETTES = {
+    cyangrid:    ["#060A0D", "#3E1A07", "#0B6E82", "#00D8FF", "#F26419"],
+    oracle:      ["#0A0A15", "#111527", "#15667A", "#E9331C", "#FAE842"],
+    ghostmagnet: ["#120E1A", "#261C38", "#2B8A9E", "#C93B5B", "#E8C168"],
+    halcyon:     ["#1B2B34", "#2B5B6C", "#4FA3A5", "#D98A3C", "#F2C572"],
+    elemental:   ["#1E1914", "#5C3D28", "#184E68", "#1EC8E8", "#F2B738"]
+  };
+
+  const cv = document.getElementById("cv");
+  const ctx = cv.getContext("2d");
+  let activeColors = PALETTES.cyangrid.slice();
+  let t = 0;
+  let running = true;
+  let prevPts = [];
+
+  function updateLabels() {
+    document.getElementById("v-nest").textContent = document.getElementById("nest").value;
+    document.getElementById("v-R").textContent = document.getElementById("rad-R").value;
+    document.getElementById("v-r").textContent = document.getElementById("rad-r").value;
+    document.getElementById("v-d").textContent = document.getElementById("pen-d").value;
+    document.getElementById("v-spd").textContent = (parseInt(document.getElementById("spd").value, 10) / 100).toFixed(2);
+  }
+
+  function applyPreset() {
+    const key = document.getElementById("preset").value;
+    activeColors = PALETTES[key].slice();
+    const bar = document.getElementById("swatch-bar");
+    bar.innerHTML = "";
+    activeColors.forEach(function(hex) {
+      const d = document.createElement("div");
+      d.style.background = hex;
+      d.title = hex;
+      bar.appendChild(d);
+    });
+    resetTrace();
+  }
+
+  function resetTrace() {
+    updateLabels();
+    t = 0;
+    prevPts = [];
+    ctx.fillStyle = activeColors[0];
+    ctx.fillRect(0, 0, cv.width, cv.height);
+  }
+
+  function togglePlay() {
+    running = !running;
+    document.getElementById("play-btn").textContent = running ? "Pause" : "Play";
+    document.getElementById("status").textContent = running ? "RUNNING" : "PAUSED";
+  }
+
+  function step() {
+    requestAnimationFrame(step);
+    if (!running) return;
+
+    const nestCount = parseInt(document.getElementById("nest").value, 10);
+    const baseR = parseFloat(document.getElementById("rad-R").value);
+    const baser = parseFloat(document.getElementById("rad-r").value);
+    const based = parseFloat(document.getElementById("pen-d").value);
+    const dt = parseInt(document.getElementById("spd").value, 10) / 100;
+
+    const cx = cv.width / 2;
+    const cy = cv.height / 2;
+
+    // Draw each nested hypocycloid ring mapped to its palette color
+    for (let k = 0; k < nestCount; k++) {
+      const scale = 1 - (k * 0.16);
+      const R = baseR * scale;
+      const r = Math.max(4, baser * scale);
+      const d = based * scale;
+      const dir = (k % 2 === 0) ? 1 : -1;
+      const tk = t * dir * (1 + k * 0.15);
+
+      const diff = R - r;
+      const ratio = diff / r;
+      const x = cx + diff * Math.cos(tk) + d * Math.cos(ratio * tk);
+      const y = cy + diff * Math.sin(tk) - d * Math.sin(ratio * tk);
+
+      // Map nested ring index k to palette swatches (1..4, skipping 0 background)
+      const colorIdx = (k % (activeColors.length - 1)) + 1;
+      ctx.strokeStyle = activeColors[colorIdx];
+      ctx.lineWidth = 1.5;
+
+      if (prevPts[k]) {
+        ctx.beginPath();
+        ctx.moveTo(prevPts[k].x, prevPts[k].y);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+      }
+      prevPts[k] = { x: x, y: y };
+    }
+
+    t += dt;
+  }
+
+  applyPreset();
+  step();
+</script>
+</body>
+</html>
