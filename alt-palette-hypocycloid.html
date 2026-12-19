@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="US-ASCII">
+  <title>Slate - Introvert Hypocycloid Generator (Wikipedia Mode)</title>
+  <style>
+    body { margin: 0; background: #060a0d; color: #c9d1d9; font: 12px monospace; padding: 16px; }
+    .box { max-width: 920px; margin: 0 auto; border: 1px solid #30363d; background: #0d1117; padding: 14px; }
+    .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #30363d; padding-bottom: 8px; margin-bottom: 12px; }
+    h1 { margin: 0; font-size: 14px; color: #00d8ff; }
+    .grid { display: grid; grid-template-columns: 300px 1fr; gap: 14px; }
+    .panel { border: 1px solid #30363d; background: #161b22; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+    label { display: flex; flex-direction: column; gap: 4px; }
+    input[type="range"] { width: 100%; accent-color: #00d8ff; }
+    select, button {
+      background: #21262d; color: #c9d1d9; border: 1px solid #30363d;
+      padding: 6px 8px; font: 12px monospace; cursor: pointer;
+    }
+    button:hover { border-color: #00d8ff; }
+    .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    canvas { width: 100%; height: 480px; background: #060a0d; border: 1px solid #30363d; display: block; }
+    .formula { background: #060a0d; border: 1px solid #30363d; padding: 8px; color: #fae842; line-height: 1.4; }
+    .swatches { display: flex; gap: 4px; height: 22px; }
+    .swatches div { flex: 1; border: 1px solid #30363d; }
+  </style>
+</head>
+<body>
+<div class="box">
+  <div class="hdr">
+    <h1>[SLATE HYPOCYCLOID] Wikipedia Introvert Mode (d = r Inward Cusps)</h1>
+    <span id="status">RUNNING</span>
+  </div>
+
+  <div class="grid">
+    <div class="panel">
+      <label>Palette Preset:
+        <select id="preset" onchange="applyPreset()">
+          <option value="cyangrid">Cyan Grid (5 Colors)</option>
+          <option value="oracle">Oracle / MySQL (5 Colors)</option>
+          <option value="ghostmagnet">Ghost + Dream Magnet (5 Colors)</option>
+          <option value="halcyon">Halcyon 119408 (5 Colors)</option>
+          <option value="elemental">Elemental (5 Colors)</option>
+        </select>
+      </label>
+
+      <div class="swatches" id="swatch-bar"></div>
+
+      <label>Cusps / Ratio (k = R / r): <span id="v-k">4 (Astroid)</span>
+        <input id="cusps" type="range" min="3" max="9" step="1" value="4" oninput="resetTrace()">
+      </label>
+
+      <label>Nested Introvert Rings (1-4): <span id="v-nest">4</span>
+        <input id="nest" type="range" min="1" max="4" value="4" oninput="resetTrace()">
+      </label>
+
+      <label>Outer Boundary Radius (R): <span id="v-R">190</span>
+        <input id="rad-R" type="range" min="80" max="220" value="190" oninput="resetTrace()">
+      </label>
+
+      <label>Roll Speed: <span id="v-spd">0.03</span>
+        <input id="spd" type="range" min="1" max="12" value="3" oninput="updateLabels()">
+      </label>
+
+      <label style="flex-direction:row; align-items:center; gap:6px;">
+        <input id="show-gears" type="checkbox" checked onchange="resetTrace()"> Show Rolling Inner Gears (Wiki Style)
+      </label>
+
+      <div class="btn-row">
+        <button type="button" onclick="togglePlay()" id="play-btn">Pause</button>
+        <button type="button" onclick="resetTrace()">Clear &amp; Redraw</button>
+      </div>
+
+      <div class="formula">
+        Introvert Lock: d = r<br>
+        x(t) = (R - r)cos(t) + r*cos(((R-r)/r)t)<br>
+        y(t) = (R - r)sin(t) - r*sin(((R-r)/r)t)
+      </div>
+    </div>
+
+    <canvas id="cv" width="580" height="480"></canvas>
+  </div>
+</div>
+
+<script>
+  const PALETTES = {
+    cyangrid:    ["#060A0D", "#3E1A07", "#0B6E82", "#00D8FF", "#F26419"],
+    oracle:      ["#0A0A15", "#111527", "#15667A", "#E9331C", "#FAE842"],
+    ghostmagnet: ["#120E1A", "#261C38", "#2B8A9E", "#C93B5B", "#E8C168"],
+    halcyon:     ["#1B2B34", "#2B5B6C", "#4FA3A5", "#D98A3C", "#F2C572"],
+    elemental:   ["#1E1914", "#5C3D28", "#184E68", "#1EC8E8", "#F2B738"]
+  };
+
+  const CUSP_NAMES = {
+    3: "3 (Deltoid)",
+    4: "4 (Astroid)",
+    5: "5 (Pentoid)",
+    6: "6 (Hexoid)",
+    7: "7 (Heptoid)",
+    8: "8 (Octoid)",
+    9: "9 (Nonoid)"
+  };
+
+  const cv = document.getElementById("cv");
+  const ctx = cv.getContext("2d");
+  let activeColors = PALETTES.cyangrid.slice();
+  let t = 0;
+  let running = true;
+  let trails = [];
+
+  function updateLabels() {
+    const k = parseInt(document.getElementById("cusps").value, 10);
+    document.getElementById("v-k").textContent = CUSP_NAMES[k] || k;
+    document.getElementById("v-nest").textContent = document.getElementById("nest").value;
+    document.getElementById("v-R").textContent = document.getElementById("rad-R").value;
+    document.getElementById("v-spd").textContent = (parseInt(document.getElementById("spd").value, 10) / 100).toFixed(2);
+  }
+
+  function applyPreset() {
+    const key = document.getElementById("preset").value;
+    activeColors = PALETTES[key].slice();
+    const bar = document.getElementById("swatch-bar");
+    bar.innerHTML = "";
+    activeColors.forEach(function(hex) {
+      const d = document.createElement("div");
+      d.style.background = hex;
+      d.title = hex;
+      bar.appendChild(d);
+    });
+    resetTrace();
+  }
+
+  function resetTrace() {
+    updateLabels();
+    t = 0;
+    trails = [[], [], [], []];
+  }
+
+  function togglePlay() {
+    running = !running;
+    document.getElementById("play-btn").textContent = running ? "Pause" : "Play";
+    document.getElementById("status").textContent = running ? "RUNNING" : "PAUSED";
+  }
+
+  function step() {
+    requestAnimationFrame(step);
+    if (!running) return;
+
+    const kRatio = parseInt(document.getElementById("cusps").value, 10);
+    const nestCount = parseInt(document.getElementById("nest").value, 10);
+    const baseR = parseFloat(document.getElementById("rad-R").value);
+    const dt = parseInt(document.getElementById("spd").value, 10) / 100;
+    const showGears = document.getElementById("show-gears").checked;
+
+    const cx = cv.width / 2;
+    const cy = cv.height / 2;
+
+    // Clear frame cleanly so rolling gears animate smoothly like Wikipedia SVG/GIF
+    ctx.fillStyle = activeColors[0];
+    ctx.fillRect(0, 0, cv.width, cv.height);
+
+    for (let n = 0; n < nestCount; n++) {
+      const scale = 1 - (n * 0.21);
+      const R = baseR * scale;
+      const r = R / kRatio; // Exact Wikipedia introvert lock: d = r
+      const diff = R - r;
+      const dir = (n % 2 === 0) ? 1 : -1;
+      const tn = t * dir;
+
+      // Rolling inner wheel center
+      const gx = cx + diff * Math.cos(tn);
+      const gy = cy + diff * Math.sin(tn);
+
+      // Pen point on circumference of rolling wheel (inward cusp)
+      const px = gx + r * Math.cos(((R - r) / r) * tn);
+      const py = gy - r * Math.sin(((R - r) / r) * tn);
+
+      const col = activeColors[(n % (activeColors.length - 1)) + 1];
+
+      // Store trail up to one full closed revolution (2 * PI)
+      if (trails[n].length < 420) {
+        trails[n].push({ x: px, y: py });
+      }
+
+      // 1. Draw the traced introvert hypocycloid curve
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < trails[n].length; i++) {
+        if (i === 0) ctx.moveTo(trails[n][i].x, trails[n][i].y);
+        else ctx.lineTo(trails[n][i].x, trails[n][i].y);
+      }
+      ctx.stroke();
+
+      // 2. Draw Wikipedia-style outer ring, rolling inner gear, and pen spoke
+      if (showGears) {
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = 0.45;
+        ctx.beginPath();
+        ctx.arc(gx, gy, r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Spoke from rolling wheel center to cusp pen
+        ctx.beginPath();
+        ctx.moveTo(gx, gy);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+        ctx.globalAlpha = 1.0;
+
+        // Pen dot
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(px, py, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    t += dt;
+  }
+
+  applyPreset();
+  step();
+</script>
+</body>
+</html>
