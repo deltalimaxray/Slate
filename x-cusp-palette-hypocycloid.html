@@ -507,9 +507,9 @@ renderFrame();
     const perCuspDen = unitScale * kBig * kBig;
     
     const lines = [
-      "# SPOOL TELEMETRY (" + prec + " DECIMAL PRECISION | RATIO 1:" + ratioX.toString() + " | CYCLE: " + (revFrac * 100).toFixed(4) + "%)",
+      "# SPOOL TELEMETRY (" + prec + " DECIMAL PRECISION | " + BANK_LABELS[selBank] + " | CYCLE: " + (revFrac * 100).toFixed(4) + "%)",
       "RAW_SPOOL_LEN   : " + bigDiv(spoolScaled, unitScale, prec),
-      "CONTAINED (1:" + ratioX.toString() + ") : " + bigDiv(containedScaled, unitScale, prec),
+      "CONTAINED BANK  : " + bigDiv(containedScaled, unitScale, prec),
       "----------------------------------------------------------------------------------------"
     ];
 
