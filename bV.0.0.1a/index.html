@@ -2,17 +2,33 @@
 <html lang="en">
 <head>
   <meta charset="US-ASCII">
-  <title>Slate Core - 6-Layer Canonical Hub</title>
+  <title>Slate Core bV.0.0.1a - 6-Layer Hub &amp; Media Stage</title>
   <link rel="stylesheet" href="slate.css">
 </head>
 <body>
   <div class="box">
     <div class="hdr">
-      <h1>[SLATE CORE] 6-Layer Stack + Rename7 &amp; MultiPar 3.0 Gate</h1>
+      <h1>[SLATE bV.0.0.1a] 6-Layer Canonical Stack &amp; Media Stage</h1>
       <span id="gate-stat">GATE: READY</span>
     </div>
 
     <div class="grid-6" id="slot-grid"></div>
+
+    <!-- Live 3-Channel Media Preview Stage -->
+    <div class="media-stage">
+      <div class="media-card">
+        <div class="m-hdr"><span>[03] IMAGE LAYER</span><span id="img-lbl">image.jpg</span></div>
+        <img id="stage-img" src="image.jpg" alt="Layer 03 Image" onerror="fallbackPng(this)">
+      </div>
+      <div class="media-card">
+        <div class="m-hdr"><span>[04] AUDIO LAYER</span><span id="aud-lbl">audio.mp3</span></div>
+        <audio id="stage-aud" controls src="audio.mp3"></audio>
+      </div>
+      <div class="media-card">
+        <div class="m-hdr"><span>[05] VIDEO LAYER</span><span id="vid-lbl">video.mp4</span></div>
+        <video id="stage-vid" controls muted loop src="video.mp4"></video>
+      </div>
+    </div>
 
     <div class="bar">
       <label class="btn">Verify Local 6-File Stack (Rename7 + CRC32)
@@ -21,7 +37,7 @@
       <button type="button" onclick="exportParity()">Export MultiPar 3.0 .DAT</button>
     </div>
 
-    <pre id="audit-log">Select your 6 canonical files (index.html, slate.css, core.js, image.jpg/png, audio.mp3, video.mp4) to verify 7-bit ASCII and build class parity.</pre>
+    <pre id="audit-log">Loaded bV.0.0.1a canonical links. Select local files above to audit 7-bit ASCII and CRC32 parity.</pre>
   </div>
   <script src="core.js"></script>
 </body>
