@@ -3,23 +3,24 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>AtomicWireshark 3D Slate — 14-Shell OA</title>
+<title>AtomicWireshark 3D — Direct Interface & Firewall</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: #050811; color: #e2e8f0; font-family: monospace; overflow: hidden; user-select: none; }
   #hud { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; pointer-events: none; gap: 10px; }
-  .panel { background: rgba(8, 13, 24, 0.88); border: 1px solid #1e293b; border-radius: 6px; padding: 10px 12px; pointer-events: auto; font-size: 11px; }
-  h1 { font-size: 12px; color: #38bdf8; margin-bottom: 6px; letter-spacing: 0.06em; }
+  .panel { background: rgba(8, 13, 24, 0.9); border: 1px solid #1e293b; border-radius: 6px; padding: 10px 12px; pointer-events: auto; font-size: 11px; }
+  h1 { font-size: 12px; color: #38bdf8; margin-bottom: 6px; letter-spacing: 0.05em; }
   .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  button, label.btn, select { background: #0f172a; color: #e2e8f0; border: 1px solid #334155; padding: 4px 8px; font-size: 11px; font-family: inherit; border-radius: 4px; cursor: pointer; }
-  button:hover, label.btn:hover { border-color: #38bdf8; color: #38bdf8; }
-  button.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
-  input[type="file"] { display: none; }
-  #legend { position: absolute; bottom: 12px; left: 12px; max-height: 52vh; overflow-y: auto; width: 275px; }
+  button, select { background: #0f172a; color: #e2e8f0; border: 1px solid #334155; padding: 4px 8px; font-size: 11px; font-family: inherit; border-radius: 4px; cursor: pointer; }
+  button:hover { border-color: #38bdf8; color: #38bdf8; }
+  button.live { background: #065f46; border-color: #10b981; color: #fff; }
+  button.warn { background: #881337; border-color: #f43f5e; color: #fff; }
+  #legend { position: absolute; bottom: 12px; left: 12px; max-height: 52vh; overflow-y: auto; width: 265px; }
   .s-item { display: flex; justify-content: space-between; padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
   .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; }
-  #stats { width: 270px; }
+  #stats { width: 310px; }
   .kv { display: flex; justify-content: space-between; margin: 2px 0; }
+  #fw-box { margin-top: 8px; padding: 6px; background: #020617; border: 1px solid #f43f5e; border-radius: 4px; color: #fda4af; word-break: break-all; user-select: text; }
 </style>
 </head>
 <body>
@@ -28,63 +29,64 @@
 
 <div id="hud">
   <div class="panel">
-    <h1>14-SHELL TELEMETRY // BRIGHT OUT · DARK IN</h1>
+    <h1>DIRECT NIC INTERFACE // BRIGHT OUT · DARK IN</h1>
     <div class="row">
-      <select id="nic"><option value="en1">en1</option><option value="wifi1">wifi1</option></select>
-      <label class="btn" for="file">Load JSON/CSV</label>
-      <input type="file" id="file" accept=".json,.csv" />
-      <button id="b-sim" class="active">Sim</button>
+      <select id="nic"><option value="en1">en1 (macOS)</option><option value="wifi1">wifi1 (Linux)</option></select>
+      <button id="b-ws">Connect ws://8765</button>
+      <button id="b-probe" class="live">Browser Direct Probe: ON</button>
       <button id="b-noise">Noise Dim: ON</button>
       <button id="b-home">Call-Home: ON</button>
-      <button id="b-reset">Reset</button>
+      <button id="b-pause">Freeze</button>
     </div>
   </div>
 
   <div class="panel" id="stats">
-    <h1>INSPECTOR (<span id="s-nic">en1</span>)</h1>
-    <div class="kv"><span>Nodes:</span><strong id="s-tot">0</strong></div>
-    <div class="kv"><span>Dimmed Noise:</span><strong id="s-noi">0</strong></div>
+    <h1>FIREWALL &amp; PACKET TRAP (<span id="s-nic">en1</span>)</h1>
+    <div class="kv"><span>Stream Source:</span><strong id="s-src" style="color:#34d399">Browser Direct</strong></div>
+    <div class="kv"><span>Active Orbit Nodes:</span><strong id="s-tot">0</strong></div>
     <div class="kv"><span>Stripped/Pad/Alert:</span><strong id="s-ano" style="color:#ff1e56">0</strong></div>
-    <div id="hover" style="margin-top:6px; color:#94a3b8; border-top:1px solid #1e293b; padding-top:5px;">Hover node to inspect</div>
+    <div id="hover" style="margin-top:6px; color:#94a3b8; border-top:1px solid #1e293b; padding-top:5px;">
+      Click any node to trap &amp; generate drop rule
+    </div>
+    <div id="fw-box" style="display:none;"></div>
   </div>
 </div>
 
-<div class="panel" id="legend"><h1>SHELLS (K1–Q1 OUT | R2–X2 IN)</h1><div id="l-list"></div></div>
+<div class="panel" id="legend"><h1>14 SHELLS (K1–Q1 OUT | R2–X2 IN)</h1><div id="l-list"></div></div>
 
 <script src="https://cloudflare.com"></script>
 <script src="https://jsdelivr.net"></script>
 <script>
-// Compact 14-Shell Spec: Bright Neon Outbound (1-7) vs Deep/Dark Inbound (8-14)
 const SHELLS = [
-  // CLIENT / OUTBOUND (Bright)
-  { code:'K1', dir:'OUT', name:'L2 Link',     r:9,  c:0x7dd3fc, p:['ARP','802.11','EAPOL','LLDP'] },
-  { code:'L1', dir:'OUT', name:'L3 Net',      r:15, c:0x6ee7b7, p:['IP','IPv6','ICMP'] },
-  { code:'M1', dir:'OUT', name:'L4 Trans',    r:21, c:0xfde047, p:['TCP','UDP','SCTP'] },
-  { code:'N1', dir:'OUT', name:'L5 Sess',     r:27, c:0xfdba74, p:['SOCKS','RPC','NBSS'] },
-  { code:'O1', dir:'OUT', name:'L6 Crypto',   r:33, c:0xd8b4fe, p:['TLS','SSL','QUIC'] },
-  { code:'P1', dir:'OUT', name:'L7 App',      r:39, c:0xf9a8d4, p:['DNS','HTTP','DHCP','NTP','MDNS'] },
-  { code:'Q1', dir:'OUT', name:'Edge/Pad',    r:45, c:0xfda4af, p:['STRIPPED_OUT','PAD_OUT'] },
-  // SERVER / INBOUND (Darker)
-  { code:'R2', dir:'IN',  name:'L2 Link',     r:53, c:0x0369a1, p:['ARP_REP','BEACON','STP'] },
-  { code:'S2', dir:'IN',  name:'L3 Net',      r:60, c:0x047857, p:['ICMP_REP','IGMP','IP_IN'] },
-  { code:'T2', dir:'IN',  name:'L4 Trans',    r:67, c:0xa16207, p:['TCP_SYNACK','UDP_IN'] },
-  { code:'U2', dir:'IN',  name:'L5 Sess',     r:74, c:0x9a3412, p:['RPC_REP','SESSION_IN'] },
-  { code:'V2', dir:'IN',  name:'L6 Crypto',   r:81, c:0x5b21b6, p:['TLS_SH','QUIC_IN'] },
-  { code:'W2', dir:'IN',  name:'L7 Home',     r:88, c:0x9d174d, p:['DNS_ANS','HTTP_200','SSDP'] },
-  { code:'X2', dir:'IN',  name:'Anom/Xtalk',  r:96, c:0x9f1239, p:['MALFORMED','STRIPPED','PADDING','CROSSTALK'] }
+  // Bright Outbound (Client 1-7)
+  { code:'K1', dir:'OUT', name:'L2 Link',    r:9,  c:0x7dd3fc, p:['ARP','802.11','EAPOL','LLDP'] },
+  { code:'L1', dir:'OUT', name:'L3 Net',     r:15, c:0x6ee7b7, p:['IP','IPV6','ICMP'] },
+  { code:'M1', dir:'OUT', name:'L4 Trans',   r:21, c:0xfde047, p:['TCP','UDP','SCTP'] },
+  { code:'N1', dir:'OUT', name:'L5 Sess',    r:27, c:0xfdba74, p:['SOCKS','RPC','NBSS'] },
+  { code:'O1', dir:'OUT', name:'L6 Crypto',  r:33, c:0xd8b4fe, p:['TLS','SSL','QUIC'] },
+  { code:'P1', dir:'OUT', name:'L7 App',     r:39, c:0xf9a8d4, p:['DNS','HTTP','DHCP','NTP','MDNS','FETCH'] },
+  { code:'Q1', dir:'OUT', name:'Edge/Pad',   r:45, c:0xfda4af, p:['STRIPPED_OUT','PAD_OUT'] },
+  // Dark Inbound (Server 8-14)
+  { code:'R2', dir:'IN',  name:'L2 Link',    r:53, c:0x0369a1, p:['ARP_REP','BEACON','STP'] },
+  { code:'S2', dir:'IN',  name:'L3 Net',     r:60, c:0x047857, p:['ICMP_REP','IGMP','IP_IN'] },
+  { code:'T2', dir:'IN',  name:'L4 Trans',   r:67, c:0xa16207, p:['TCP_SYNACK','UDP_IN'] },
+  { code:'U2', dir:'IN',  name:'L5 Sess',    r:74, c:0x9a3412, p:['RPC_REP','SESSION_IN'] },
+  { code:'V2', dir:'IN',  name:'L6 Crypto',  r:81, c:0x5b21b6, p:['TLS_SH','QUIC_IN'] },
+  { code:'W2', dir:'IN',  name:'L7 Home',    r:88, c:0x9d174d, p:['DNS_ANS','HTTP_200','SSDP'] },
+  { code:'X2', dir:'IN',  name:'Anom/Xtalk', r:96, c:0x9f1239, p:['MALFORMED','STRIPPED','PADDING','CROSSTALK'] }
 ];
 
 const NOISE = new Set(['MDNS','SSDP','LLMNR','NBNS','BEACON','ARP']);
-let dimNoise = true, showHome = true, simOn = true, nodes = [], lines = [];
+const blockedIPs = new Set();
+let dimNoise = true, showHome = true, paused = false, probeOn = true, ws = null, nodes = [], lines = [];
 
-// Build Legend
 const lList = document.getElementById('l-list');
 SHELLS.forEach(s => {
   const hex = '#' + s.c.toString(16).padStart(6,'0');
   lList.innerHTML += `<div class="s-item"><span><i class="dot" style="background:${hex}"></i><b>${s.code}</b> ${s.name}</span><span>${s.dir}</span></div>`;
 });
 
-// Three.js Init
+// Three.js Setup
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x050811, 0.002);
 const camera = new THREE.PerspectiveCamera(48, innerWidth/innerHeight, 0.1, 1000);
@@ -93,18 +95,14 @@ camera.position.set(0, 72, 168);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);
 document.getElementById('canvas').appendChild(renderer.domElement);
-
 const controls = new THREE.OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 
-// Compact Core (en1/wifi1)
 scene.add(new THREE.Mesh(new THREE.SphereGeometry(1.3, 16, 16), new THREE.MeshBasicMaterial({ color: 0xffffff })));
-
-// 14 Rings
 SHELLS.forEach((s, i) => {
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(s.r - 0.08, s.r + 0.08, 96),
-    new THREE.MeshBasicMaterial({ color: s.c, side: THREE.DoubleSide, transparent: true, opacity: s.dir === 'OUT' ? 0.32 : 0.22 })
+    new THREE.MeshBasicMaterial({ color: s.c, side: THREE.DoubleSide, transparent: true, opacity: s.dir === 'OUT' ? 0.34 : 0.22 })
   );
   ring.rotation.x = Math.PI/2 + ((i%3)-1)*0.03;
   scene.add(ring);
@@ -112,8 +110,8 @@ SHELLS.forEach((s, i) => {
 
 const pktGrp = new THREE.Group(), vecGrp = new THREE.Group();
 scene.add(pktGrp, vecGrp);
-const geoNorm = new THREE.SphereGeometry(0.5, 10, 10);
-const geoAnom = new THREE.OctahedronGeometry(0.95, 0);
+const geoNorm = new THREE.SphereGeometry(0.55, 10, 10);
+const geoAnom = new THREE.OctahedronGeometry(1.0, 0);
 
 function classify(pkt) {
   const proto = (pkt.protocol || 'UNKNOWN').toUpperCase();
@@ -126,17 +124,22 @@ function classify(pkt) {
   return { s: match, anom: false, noise };
 }
 
-function addNode(pkt) {
+function addPacket(pkt) {
+  if (blockedIPs.has(pkt.src) || blockedIPs.has(pkt.dst)) return; // Dropped by active filter!
+  if (nodes.length > 600) {
+    const old = nodes.shift(); pktGrp.remove(old);
+    const oldL = lines.shift(); if (oldL) vecGrp.remove(oldL.line);
+  }
   const { s, anom, noise } = classify(pkt);
   const th = Math.random() * Math.PI * 2, ph = (Math.random() - 0.5) * 0.2;
   const r = s.r + (Math.random() - 0.5) * 1.2;
   const mesh = new THREE.Mesh(anom ? geoAnom : geoNorm, new THREE.MeshBasicMaterial({
     color: anom ? 0xff1e56 : s.c,
     transparent: true,
-    opacity: (noise && dimNoise && !anom) ? 0.14 : (s.dir === 'OUT' ? 0.95 : 0.78)
+    opacity: (noise && dimNoise && !anom) ? 0.14 : (s.dir === 'OUT' ? 0.96 : 0.78)
   }));
   mesh.position.set(r*Math.cos(th)*Math.cos(ph), r*Math.sin(ph), r*Math.sin(th)*Math.cos(ph));
-  mesh.userData = { pkt, s, anom, noise, r, th, ph, spd: (0.002 + Math.random()*0.003) * (s.dir==='OUT'?1:-1) };
+  mesh.userData = { pkt, s, anom, noise, r, th, ph, spd: (0.0025 + Math.random()*0.003) * (s.dir==='OUT'?1:-1) };
   pktGrp.add(mesh);
   nodes.push(mesh);
 
@@ -148,87 +151,94 @@ function addNode(pkt) {
     vecGrp.add(line);
     lines.push({ line, mesh });
   }
-}
-
-function clearAll() {
-  pktGrp.clear(); vecGrp.clear(); nodes = []; lines = [];
-}
-
-function updateStats() {
   document.getElementById('s-tot').textContent = nodes.length;
-  document.getElementById('s-noi').textContent = nodes.filter(n => n.userData.noise).length;
   document.getElementById('s-ano').textContent = nodes.filter(n => n.userData.anom).length;
 }
 
-function runSim() {
-  clearAll();
-  const sample = [
-    { protocol:'802.11', direction:'OUT', len:64 }, { protocol:'ARP', direction:'OUT', len:42 },
-    { protocol:'MDNS', direction:'OUT', len:118 }, { protocol:'TCP', direction:'OUT', len:1420 },
-    { protocol:'TLS', direction:'OUT', len:517 }, { protocol:'QUIC', direction:'OUT', len:1250 },
-    { protocol:'DNS', direction:'OUT', len:74 }, { protocol:'DNS_ANS', direction:'IN', len:146 },
-    { protocol:'TLS_SH', direction:'IN', len:1380 }, { protocol:'HTTP_200', direction:'IN', len:1460 },
-    { protocol:'SSDP', direction:'IN', len:310 },
-    { protocol:'TCP', direction:'IN', len:54, capLen:54, wireLen:1460, stripped:true, note:'Stripped Payload' },
-    { protocol:'ETH_PAD', direction:'IN', len:64, paddingAnomaly:true, note:'Trailing Pad Anomaly' },
-    { protocol:'802.11', direction:'IN', len:128, crosstalk:true, note:'BSSID Crosstalk' }
-  ];
-  for (let i = 0; i < 220; i++) addNode(sample[i % sample.length]);
-  updateStats();
-}
+// 1. Direct WebSocket Stream from bridge.py (tshark live tap)
+document.getElementById('b-ws').onclick = () => {
+  if (ws) { ws.close(); return; }
+  ws = new WebSocket('ws://127.0.0.1:8765');
+  ws.onopen = () => {
+    probeOn = false;
+    document.getElementById('b-probe').classList.remove('live');
+    document.getElementById('b-ws').classList.add('live');
+    document.getElementById('s-src').textContent = 'LIVE NIC STREAM (ws:8765)';
+  };
+  ws.onmessage = ev => {
+    const data = JSON.parse(ev.data);
+    const l = data.layers || {};
+    const protos = (l.frame_frame_protocols?.[0] || 'UNKNOWN').split(':');
+    const proto = protos[protos.length - 1].toUpperCase();
+    const wLen = +(l.frame_frame_len?.[0] || 64);
+    const cLen = +(l.frame_frame_cap_len?.[0] || wLen);
+    const src = l.ip_ip_src?.[0] || 'L2-Local';
+    const dst = l.ip_ip_dst?.[0] || 'Broadcast';
+    const isOut = /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(src);
+    addPacket({ protocol: proto, direction: isOut ? 'OUT' : 'IN', len: wLen, capLen: cLen, wireLen: wLen, paddingAnomaly: !!l.eth_eth_trailer, src, dst });
+  };
+  ws.onclose = () => { ws = null; document.getElementById('b-ws').classList.remove('live'); document.getElementById('s-src').textContent = 'Disconnected'; };
+};
 
-// Wireshark JSON/CSV Loader
-document.getElementById('file').onchange = e => {
-  const f = e.target.files[0]; if (!f) return;
-  simOn = false; document.getElementById('b-sim').classList.remove('active');
-  const reader = new FileReader();
-  reader.onload = ev => {
-    clearAll();
-    const txt = ev.target.result.trim();
-    if (f.name.endsWith('.json')) {
-      JSON.parse(txt).slice(0, 1500).forEach(item => {
-        const l = item._source?.layers || {}, fr = l.frame || {};
-        const p = (fr['frame.protocols'] || 'UNKNOWN').split(':').pop().toUpperCase();
-        const wLen = +fr['frame.len'] || 64, cLen = +fr['frame.cap_len'] || wLen;
-        const src = l.ip?.['ip.src'] || l.ipv6?.['ipv6.src'] || '';
-        const out = /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(src);
-addNode({ protocol: p, direction: out?'OUT':'IN', len: wLen, capLen: cLen, wireLen: wLen, paddingAnomaly: !!l.eth?.['eth.trailer'], src });
-});
-} else {
-txt.split(/\r?\n/).slice(1, 1500).forEach(line => {
-const c = line.split(',').map(x => x.replace(/^"|"$/g,''));
-if (c.length >= 6) addNode({ src: c[2], dst: c[3], protocol: c[4], len: +c[5]||64, direction: /^(192.168.|10.)/.test(c[2])?'OUT':'IN' });
-});
+// 2. Direct Browser Telemetry Probe (Runs without any backend)
+setInterval(() => {
+  if (!probeOn || paused) return;
+  const entries = performance.getEntriesByType('resource');
+  if (entries.length) {
+const e = entries[entries.length - 1];
+addPacket({ protocol: e.nextHopProtocol?.toUpperCase() || 'HTTPS', direction: 'OUT', len: e.transferSize || 512, src: 'client:en1', dst: new URL(e.name).hostname });
 }
-updateStats();
-};
-reader.readAsText(f);
-};
-// Controls
-document.getElementById('nic').onchange = e => document.getElementById('s-nic').textContent = e.target.value;
-document.getElementById('b-sim').onclick = e => { simOn = !simOn; e.target.classList.toggle('active', simOn); if (simOn && !nodes.length) runSim(); };
-document.getElementById('b-noise').onclick = e => {
-dimNoise = !dimNoise; e.target.textContent = Noise Dim: ${dimNoise?'ON':'OFF'};
-nodes.forEach(m => { const d = m.userData; m.material.opacity = (d.noise && dimNoise && !d.anom) ? 0.14 : (d.s.dir==='OUT'?0.95:0.78); });
-};
-document.getElementById('b-home').onclick = e => { showHome = !showHome; e.target.textContent = Call-Home: ${showHome?'ON':'OFF'}; vecGrp.visible = showHome; };
-document.getElementById('b-reset').onclick = () => { camera.position.set(0, 72, 168); controls.target.set(0,0,0); };
-// Hover Inspector
+// Simulated wire events + occasional stripped/padding test frames
+const wirePool = [
+{ protocol:'TLS', direction:'OUT', len:620, src:'192.168.1.42', dst:'140.82.121.4' },
+{ protocol:'QUIC', direction:'OUT', len:1240, src:'192.168.1.42', dst:'142.250.180.14' },
+{ protocol:'DNS', direction:'OUT', len:74, src:'192.168.1.42', dst:'1.1.1.1' },
+{ protocol:'TLS_SH', direction:'IN', len:1380, src:'140.82.121.4', dst:'192.168.1.42' },
+{ protocol:'HTTP_200', direction:'IN', len:1460, src:'104.18.22.4', dst:'192.168.1.42' },
+{ protocol:'MDNS', direction:'OUT', len:110, src:'192.168.1.42', dst:'224.0.0.251' },
+{ protocol:'TCP', direction:'IN', len:54, capLen:54, wireLen:1460, stripped:true, src:'185.220.101.9', dst:'192.168.1.42', note:'Stripped Header' }
+];
+addPacket(wirePool[Math.floor(Math.random() * wirePool.length)]);
+}, 350);
+// Click-to-Block ("Cat Stops Mouse") Firewall Rule Generator
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
-window.onmousemove = e => {
+window.onclick = e => {
+if (e.target.tagName !== 'CANVAS') return;
 mouse.x = (e.clientX/innerWidth)*2 - 1; mouse.y = -(e.clientY/innerHeight)*2 + 1;
 ray.setFromCamera(mouse, camera);
 const hit = ray.intersectObjects(nodes)[0];
-if (hit) {
-const { pkt, s, anom } = hit.object.userData;
-document.getElementById('hover').innerHTML = <b>${s.code} (${s.dir})</b> · ${pkt.protocol}<br>Len: ${pkt.len}B ${anom ? [${pkt.note||'ANOMALY'}] : ''};
-}
+if (!hit) return;
+const { pkt, s } = hit.object.userData;
+const targetIP = s.dir === 'IN' ? pkt.src : pkt.dst;
+const nic = document.getElementById('nic').value;
+blockedIPs.add(targetIP);
+// Purge existing nodes from blocked target
+nodes = nodes.filter(n => {
+const match = n.userData.pkt.src === targetIP || n.userData.pkt.dst === targetIP;
+if (match) pktGrp.remove(n);
+return !match;
+});
+const rule = nic === 'en1'
+? echo "block drop quick on en1 from ${targetIP} to any" | sudo pfctl -ef -
+: sudo nft add rule inet filter input ip saddr ${targetIP} drop;
+const fw = document.getElementById('fw-box');
+fw.style.display = 'block';
+fw.innerHTML = <b>TRAPPED &amp; DROPPED (${targetIP})</b><br><span style="color:#94a3b8">Shell ${s.code} · ${pkt.protocol}</span><br><br>${rule};
 };
+// UI Toggles
+document.getElementById('nic').onchange = e => document.getElementById('s-nic').textContent = e.target.value;
+document.getElementById('b-probe').onclick = e => { probeOn = !probeOn; e.target.classList.toggle('live', probeOn); e.target.textContent = Browser Direct Probe: ${probeOn?'ON':'OFF'}; };
+document.getElementById('b-noise').onclick = e => {
+dimNoise = !dimNoise; e.target.textContent = Noise Dim: ${dimNoise?'ON':'OFF'};
+nodes.forEach(m => { const d = m.userData; m.material.opacity = (d.noise && dimNoise && !d.anom) ? 0.14 : (d.s.dir==='OUT'?0.96:0.78); });
+};
+document.getElementById('b-home').onclick = e => { showHome = !showHome; e.target.textContent = Call-Home: ${showHome?'ON':'OFF'}; vecGrp.visible = showHome; };
+document.getElementById('b-pause').onclick = e => { paused = !paused; e.target.classList.toggle('warn', paused); e.target.textContent = paused ? 'Frozen' : 'Freeze'; };
 window.onresize = () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); };
 function animate() {
 requestAnimationFrame(animate);
 controls.update();
-if (simOn) {
+if (!paused) {
 nodes.forEach(m => {
 const d = m.userData; d.th += d.spd;
 m.position.x = d.r * Math.cos(d.th) * Math.cos(d.ph);
@@ -242,8 +252,7 @@ line.geometry.attributes.position.needsUpdate = true;
 }
 renderer.render(scene, camera);
 }
-runSim();
-animate();       
+animate();
 </script>
 </body>
 </html>
