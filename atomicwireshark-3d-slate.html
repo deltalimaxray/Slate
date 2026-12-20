@@ -7,18 +7,18 @@
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: #050811; color: #e2e8f0; font-family: monospace; overflow: hidden; user-select: none; }
-  #hud { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; pointer-events: none; gap: 10px; }
-  .panel { background: rgba(8, 13, 24, 0.9); border: 1px solid #1e293b; border-radius: 6px; padding: 10px 12px; pointer-events: auto; font-size: 11px; }
+  #hud { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; pointer-events: none; gap: 10px; z-index: 10; }
+  .panel { background: rgba(8, 13, 24, 0.92); border: 1px solid #1e293b; border-radius: 6px; padding: 10px 12px; pointer-events: auto; font-size: 11px; }
   h1 { font-size: 12px; color: #38bdf8; margin-bottom: 6px; letter-spacing: 0.05em; }
   .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  button, select { background: #0f172a; color: #e2e8f0; border: 1px solid #334155; padding: 4px 8px; font-size: 11px; font-family: inherit; border-radius: 4px; cursor: pointer; }
+  button, select { background: #0f172a; color: #e2e8f0; border: 1px solid #334155; padding: 5px 9px; font-size: 11px; font-family: inherit; border-radius: 4px; cursor: pointer; }
   button:hover { border-color: #38bdf8; color: #38bdf8; }
   button.live { background: #065f46; border-color: #10b981; color: #fff; }
   button.warn { background: #881337; border-color: #f43f5e; color: #fff; }
-  #legend { position: absolute; bottom: 12px; left: 12px; max-height: 52vh; overflow-y: auto; width: 265px; }
+  #legend { position: absolute; bottom: 12px; left: 12px; max-height: 52vh; overflow-y: auto; width: 265px; z-index: 10; }
   .s-item { display: flex; justify-content: space-between; padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
   .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; }
-  #stats { width: 325px; }
+  #stats { width: 330px; }
   .kv { display: flex; justify-content: space-between; margin: 2px 0; }
   #fw-box { margin-top: 8px; padding: 6px; background: #020617; border: 1px solid #f43f5e; border-radius: 4px; color: #fda4af; word-break: break-all; user-select: text; }
 </style>
@@ -54,9 +54,14 @@
 
 <div class="panel" id="legend"><h1>14 SHELLS (K1–Q1 OUT | R2–X2 IN)</h1><div id="l-list"></div></div>
 
-<script src="https://cloudflare.com"></script>
-<script src="https://jsdelivr.net"></script>
+<script src="https://unpkg.com"></script>
+<script src="https://unpkg.com"></script>
 <script>
+if (typeof THREE === 'undefined') {
+  document.getElementById('s-src').textContent = 'ERROR: Three.js blocked/offline';
+  document.getElementById('s-src').style.color = '#ff1e56';
+}
+
 const SHELLS = [
   // Bright Outbound (Client 1-7)
   { code:'K1', dir:'OUT', name:'L2 Link',    r:9,  c:0x7dd3fc, p:['ARP','802.11','EAPOL','LLDP'] },
@@ -89,11 +94,11 @@ SHELLS.forEach(s => {
 // Three.js Setup
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x050811, 0.002);
-const camera = new THREE.PerspectiveCamera(48, innerWidth/innerHeight, 0.1, 1000);
+const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 1000);
 camera.position.set(0, 72, 168);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize(innerWidth, innerHeight);
+renderer.setSize(window.innerWidth, window.innerHeight);
 document.getElementById('canvas').appendChild(renderer.domElement);
 const controls = new THREE.OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -104,7 +109,7 @@ SHELLS.forEach((s, i) => {
     new THREE.RingGeometry(s.r - 0.08, s.r + 0.08, 96),
     new THREE.MeshBasicMaterial({ color: s.c, side: THREE.DoubleSide, transparent: true, opacity: s.dir === 'OUT' ? 0.34 : 0.22 })
   );
-  ring.rotation.x = Math.PI/2 + ((i%3)-1)*0.03;
+  ring.rotation.x = Math.PI / 2 + ((i % 3) - 1) * 0.03;
   scene.add(ring);
 });
 
@@ -138,15 +143,15 @@ function addPacket(pkt) {
     transparent: true,
     opacity: (noise && dimNoise && !anom) ? 0.14 : (s.dir === 'OUT' ? 0.96 : 0.78)
   }));
-  mesh.position.set(r*Math.cos(th)*Math.cos(ph), r*Math.sin(ph), r*Math.sin(th)*Math.cos(ph));
-  mesh.userData = { pkt, s, anom, noise, r, th, ph, spd: (0.0025 + Math.random()*0.003) * (s.dir==='OUT'?1:-1) };
+  mesh.position.set(r * Math.cos(th) * Math.cos(ph), r * Math.sin(ph), r * Math.sin(th) * Math.cos(ph));
+  mesh.userData = { pkt, s, anom, noise, r, th, ph, spd: (0.0025 + Math.random() * 0.003) * (s.dir === 'OUT' ? 1 : -1) };
   pktGrp.add(mesh);
   nodes.push(mesh);
 
   if (showHome && (!noise || !dimNoise || anom)) {
     const line = new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), mesh.position.clone()]),
-      new THREE.LineBasicMaterial({ color: anom ? 0xff1e56 : s.c, transparent: true, opacity: anom ? 0.45 : (s.dir==='OUT'?0.16:0.08) })
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), mesh.position.clone()]),
+      new THREE.LineBasicMaterial({ color: anom ? 0xff1e56 : s.c, transparent: true, opacity: anom ? 0.45 : (s.dir === 'OUT' ? 0.16 : 0.08) })
     );
     vecGrp.add(line);
     lines.push({ line, mesh });
@@ -158,35 +163,54 @@ function addPacket(pkt) {
 // 1. Direct WebSocket Stream from bridge.py
 document.getElementById('b-ws').onclick = () => {
   if (ws) { ws.close(); return; }
-  ws = new WebSocket('ws://127.0.0.1:8765');
+  const srcLabel = document.getElementById('s-src');
+  srcLabel.textContent = 'Connecting ws://127.0.0.1:8765...';
+  srcLabel.style.color = '#fbbf24';
+
+  try {
+    ws = new WebSocket('ws://127.0.0.1:8765');
+  } catch (err) {
+    srcLabel.textContent = 'Blocked (Open local file:// not https://)';
+    srcLabel.style.color = '#ff1e56';
+    return;
+  }
+
   ws.onopen = () => {
     probeOn = false;
     document.getElementById('b-probe').classList.remove('live');
     document.getElementById('b-probe').textContent = 'Browser Probe: OFF';
     document.getElementById('b-ws').classList.add('live');
     document.getElementById('b-ws').textContent = 'Live WiFi Connected';
-    document.getElementById('s-src').textContent = 'LIVE NIC STREAM (ws:8765)';
+    srcLabel.textContent = 'LIVE NIC STREAM (ws:8765)';
+    srcLabel.style.color = '#34d399';
   };
+
+  ws.onerror = () => {
+    srcLabel.textContent = 'WS Error (Check bridge.py / local file://)';
+    srcLabel.style.color = '#ff1e56';
+  };
+
   ws.onmessage = ev => {
     const data = JSON.parse(ev.data);
     const l = data.layers || {};
     const protos = (l.frame_frame_protocols?.[0] || 'UNKNOWN').split(':');
     const proto = protos[protos.length - 1].toUpperCase();
-    const wLen = +(l.frame_frame_len?.[0] || 64);
-    const cLen = +(l.frame_frame_cap_len?.[0] || wLen);
-    const src = l.ip_ip_src?.[0] || 'L2-Local';
-    const dst = l.ip_ip_dst?.[0] || 'Broadcast';
-    const isOut = /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(src);
-    addPacket({ protocol: proto, direction: isOut ? 'OUT' : 'IN', len: wLen, capLen: cLen, wireLen: wLen, paddingAnomaly: !!l.eth_eth_trailer, src, dst });
-  };
-  ws.onclose = () => {
-    ws = null;
-    document.getElementById('b-ws').classList.remove('live');
-    document.getElementById('b-ws').textContent = 'Connect ws://8765';
-    document.getElementById('s-src').textContent = 'Disconnected';
-  };
+const wLen = +(l.frame_frame_len?.[0] || 64);
+const cLen = +(l.frame_frame_cap_len?.[0] || wLen);
+const src = l.ip_ip_src?.[0] || 'L2-Local';
+const dst = l.ip_ip_dst?.[0] || 'Broadcast';
+const isOut = /^(192.168.|10.|172.(1[6-9]|2\d|3[01]).)/.test(src);
+addPacket({ protocol: proto, direction: isOut ? 'OUT' : 'IN', len: wLen, capLen: cLen, wireLen: wLen, paddingAnomaly: !!l.eth_eth_trailer, src, dst });
 };
-// 2. Direct Browser Telemetry Probe (Fallback when bridge is disconnected)
+ws.onclose = () => {
+ws = null;
+document.getElementById('b-ws').classList.remove('live');
+document.getElementById('b-ws').textContent = 'Connect ws://8765';
+srcLabel.textContent = 'Disconnected';
+srcLabel.style.color = '#94a3b8';
+};
+};
+// 2. Direct Browser Telemetry Probe (Fallback)
 setInterval(() => {
 if (!probeOn || paused) return;
 const wirePool = [
@@ -204,11 +228,12 @@ addPacket(wirePool[Math.floor(Math.random() * wirePool.length)]);
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 window.onclick = e => {
 if (e.target.tagName !== 'CANVAS') return;
-mouse.x = (e.clientX/innerWidth)*2 - 1; mouse.y = -(e.clientY/innerHeight)*2 + 1;
+mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
 ray.setFromCamera(mouse, camera);
-const hit = ray.intersectObjects(nodes)[0];
-if (!hit) return;
-const { pkt, s } = hit.object.userData;
+const hits = ray.intersectObjects(nodes);
+if (!hits.length) return;
+const { pkt, s } = hits[0].object.userData;
 const targetIP = s.dir === 'IN' ? pkt.src : pkt.dst;
 blockedIPs.add(targetIP);
 nodes = nodes.filter(n => {
@@ -224,24 +249,25 @@ fw.innerHTML = <b>TRAPPED &amp; DROPPED (${targetIP})</b><br><span style="color:
 };
 // Hover Inspector
 window.onmousemove = e => {
-mouse.x = (e.clientX/innerWidth)*2 - 1; mouse.y = -(e.clientY/innerHeight)*2 + 1;
+mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
 ray.setFromCamera(mouse, camera);
-const hit = ray.intersectObjects(nodes)[0];
-if (hit) {
-const { pkt, s, anom } = hit.object.userData;
-document.getElementById('hover').innerHTML = <b>${s.code} (${s.dir})</b> · ${pkt.protocol}<br>${pkt.src} &rarr; ${pkt.dst} (${pkt.len}B) ${anom ? [${pkt.note||'ANOMALY'}] : ''};
+const hits = ray.intersectObjects(nodes);
+if (hits.length) {
+const { pkt, s, anom } = hits[0].object.userData;
+document.getElementById('hover').innerHTML = <b>${s.code} (${s.dir})</b> · ${pkt.protocol}<br>${pkt.src} &rarr; ${pkt.dst} (${pkt.len}B) ${anom ? [${pkt.note || 'ANOMALY'}] : ''};
 }
 };
 // UI Toggles
 document.getElementById('nic').onchange = e => document.getElementById('s-nic').textContent = e.target.value;
-document.getElementById('b-probe').onclick = e => { probeOn = !probeOn; e.target.classList.toggle('live', probeOn); e.target.textContent = Browser Probe: ${probeOn?'ON':'OFF'}; };
+document.getElementById('b-probe').onclick = e => { probeOn = !probeOn; e.target.classList.toggle('live', probeOn); e.target.textContent = Browser Probe: ${probeOn ? 'ON' : 'OFF'}; };
 document.getElementById('b-noise').onclick = e => {
-dimNoise = !dimNoise; e.target.textContent = Noise Dim: ${dimNoise?'ON':'OFF'};
-nodes.forEach(m => { const d = m.userData; m.material.opacity = (d.noise && dimNoise && !d.anom) ? 0.14 : (d.s.dir==='OUT'?0.96:0.78); });
+dimNoise = !dimNoise; e.target.textContent = Noise Dim: ${dimNoise ? 'ON' : 'OFF'};
+nodes.forEach(m => { const d = m.userData; m.material.opacity = (d.noise && dimNoise && !d.anom) ? 0.14 : (d.s.dir === 'OUT' ? 0.96 : 0.78); });
 };
-document.getElementById('b-home').onclick = e => { showHome = !showHome; e.target.textContent = Call-Home: ${showHome?'ON':'OFF'}; vecGrp.visible = showHome; };
+document.getElementById('b-home').onclick = e => { showHome = !showHome; e.target.textContent = Call-Home: ${showHome ? 'ON' : 'OFF'}; vecGrp.visible = showHome; };
 document.getElementById('b-pause').onclick = e => { paused = !paused; e.target.classList.toggle('warn', paused); e.target.textContent = paused ? 'Resume Stream' : 'Break / Freeze'; };
-window.onresize = () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); };
+window.onresize = () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); };
 function animate() {
 requestAnimationFrame(animate);
 controls.update();
