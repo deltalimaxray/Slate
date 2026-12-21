@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IRC Daemon Mesh &amp; Double-Dragon Netsplit Visualizer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #111317; color: #f1f5f9; font-family: 'Segoe UI', Tahoma, monospace; overflow: hidden; user-select: none; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+
+  #hud { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; pointer-events: none; gap: 12px; z-index: 10; }
+  .panel { background: rgba(20, 22, 25, 0.93); border: 1px solid #2b303a; border-radius: 6px; padding: 12px; pointer-events: auto; font-size: 12px; }
+  h1 { font-size: 12px; color: #ff7a00; letter-spacing: 0.06em; margin-bottom: 8px; text-transform: uppercase; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+  input, button { background: #1a1d24; color: #f1f5f9; border: 1px solid #363c48; padding: 5px 9px; font-size: 11px; border-radius: 4px; font-family: inherit; }
+  button { cursor: pointer; }
+  button:hover { border-color: #ff7a00; color: #ff7a00; }
+  button.active { background: #ff7a00; border-color: #ff7a00; color: #111317; font-weight: bold; }
+  button.danger { border-color: #ef4444; color: #ef4444; }
+  button.danger.active { background: #ef4444; color: #ffffff; }
+  button.heal { border-color: #22c55e; color: #22c55e; }
+
+  #hover-tip {
+    position: absolute; pointer-events: none;
+    background: rgba(17, 19, 23, 0.96);
+    border: 1px solid #ff7a00; border-left: 3px solid #ff7a00;
+    border-radius: 4px; padding: 6px 10px; font-size: 11px;
+    max-width: 280px; display: none; z-index: 15;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+  }
+  #hover-tip .ht-title { color: #ff7a00; font-weight: bold; margin-bottom: 2px; }
+  #hover-tip .ht-body { color: #e2e8f0; }
+
+  .chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    background: #1a1d24; border: 1px solid #363c48; color: #e2e8f0;
+    padding: 3px 7px; border-radius: 4px; font-size: 10px; cursor: pointer; margin: 3px 3px 0 0;
+  }
+  .chip:hover { border-color: #22c55e; color: #22c55e; }
+  .chip.tag-hit { border-color: #ff7a00; color: #ff7a00; background: rgba(255, 122, 0, 0.15); }
+
+  #bottom-bar { position: absolute; bottom: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; gap: 12px; pointer-events: none; z-index: 10; }
+  #net-log { font-size: 10px; color: #cbd5e1; max-height: 76px; overflow-y: auto; line-height: 1.45; margin-top: 6px; background: #0d0f12; padding: 6px; border-radius: 4px; border: 1px solid #232730; }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<div id="hover-tip">
+  <div class="ht-title" id="ht-title"></div>
+  <div class="ht-body" id="ht-body"></div>
+</div>
+
+<div id="hud">
+  <div class="panel" style="width: 455px;">
+    <h1>IRC Daemon Mesh // Double-Dragon Netsplit Study</h1>
+    <div class="row">
+      <button type="button" id="b-sim" class="active">Mesh Traffic: ON</button>
+      <button type="button" id="b-split" class="danger">Trigger Netsplit</button>
+      <button type="button" id="b-heal" class="heal">Dragon Integrity Heal</button>
+      <button type="button" id="b-add">+ Add Daemon</button>
+    </div>
+    <div style="display:flex; justify-content:space-between; margin-top:8px; font-size:11px;">
+      <span>Topology: <strong id="net-state" style="color:#22c55e;">UNIFIED MESH (5 DAEMONS)</strong></span>
+      <span>Integrity Score: <strong id="score-val" style="color:#ff7a00;">0</strong></span>
+    </div>
+  </div>
+
+  <div class="panel" style="width: 315px;">
+    <h1>Spoken Users &amp; Netsplit Reverse Tags</h1>
+    <div id="tag-dock" class="row"></div>
+    <div style="color:#94a3b8; font-size:10px; margin-top:6px; line-height:1.35;">
+      • Each daemon spins a Double-Dragon (#ALPHA / #OMEGA) core<br>
+      • Netsplit severs links; Dragon Heal fires center sync vectors
+    </div>
+  </div>
+</div>
+
+<div id="bottom-bar">
+  <div class="panel" style="width: 455px;">
+    <h1>Broadcast Channel Message / Server Notice</h1>
+    <div class="row">
+      <input type="text" id="msg-in" aria-label="Channel message" placeholder="Send #Computers message across active daemon mesh..." style="flex:1;">
+      <button type="button" id="b-send">Send</button>
+    </div>
+  </div>
+
+  <div class="panel" style="width: 315px;">
+    <h1>Netsplit &amp; Sync Vector Telemetry</h1>
+    <div class="row">
+      <input type="text" id="rev-in" aria-label="Reverse filter" placeholder="Filter daemon, nick, or NETSPLIT..." style="flex:1;">
+    </div>
+    <div id="net-log">Mesh initialized — 5 IRC daemons linked with Double-Dragon cores.</div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+let rotY = 0.22, rotX = 0.62, zoom = 1.65, dragging = false, lx = 0, ly = 0;
+let isSplit = false, totalScore = 0, activeTag = '', hoveredObj = null;
+
+window.onresize = () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; };
+canvas.onmousedown = e => { dragging = true; lx = e.clientX; ly = e.clientY; };
+window.onmouseup = () => dragging = false;
+window.onmousemove = e => {
+  if (dragging) {
+    rotY += (e.clientX - lx) * 0.006;
+    rotX = Math.max(-1.3, Math.min(1.3, rotX + (e.clientY - ly) * 0.006));
+    lx = e.clientX; ly = e.clientY;
+  }
+  checkHover(e.clientX, e.clientY);
+};
+canvas.onwheel = e => zoom = Math.max(0.7, Math.min(4.8, zoom - e.deltaY * 0.0015));
+
+function project(x, y, z) {
+  const cy = Math.cos(rotY), sy = Math.sin(rotY);
+  const cx = Math.cos(rotX), sx = Math.sin(rotX);
+  const x1 = x * cy - z * sy, z1 = z * cy + x * sy;
+  const y2 = y * cx - z1 * sx, z2 = z1 * cx + y * sx;
+  const fov = 450 * zoom, scale = fov / (fov + z2 + 280);
+  return { sx: W / 2 + x1 * scale, sy: H / 2 + y2 * scale, scale: scale };
+}
+
+// =========================================================================
+// IRC DAEMON SERVERS (Each holds a counter-rotating Double-Dragon core)
+// =========================================================================
+const daemons = new Array();
+const links = new Array();
+const users = new Array();
+const vectors = new Array();
+const reverseEvents = new Array();
+
+const SEED_SERVERS = new Array(
+  { name: 'irc.efnet.nl', group: 0 },
+  { name: 'irc.choopa.net', group: 0 },
+  { name: 'irc.underworld.no', group: 0 },
+  { name: 'efnet.portlane.se', group: 1 },
+  { name: 'irc.servercentral.net', group: 1 }
+);
+
+function rebuildLinks() {
+  links.length = 0;
+  for (let i = 0; i < daemons.length; i++) {
+    const next = (i + 1) % daemons.length;
+    links.push({ a: i, b: next, severed: false, healPulse: 0 });
+  }
+  if (daemons.length >= 4) {
+    links.push({ a: 0, b: 3, severed: false, healPulse: 0 });
+  }
+}
+
+function addDaemon(name, group) {
+  const idx = daemons.length;
+  daemons.push({
+    id: idx,
+    name: name,
+    group: group,
+    baseAngle: (idx / Math.max(1, SEED_SERVERS.length)) * Math.PI * 2,
+    x: 0, z: 0,
+    dragonPhase: idx * 1.1,
+    healGlow: 0,
+    screenX: 0, screenY: 0
+  });
+  rebuildLinks();
+  updateStatusBanner();
+}
+
+for (let i = 0; i < SEED_SERVERS.length; i++) {
+  addDaemon(SEED_SERVERS[i].name, SEED_SERVERS[i].group);
+}
+
+// Seed Users attached to specific Daemons (Spoken-only nicknames)
+const SEED_USERS = new Array(
+  { nick: 'Leashan', daemon: 0, dragon: 0, spoken: true, msg: 'Monitoring #Computers across EFnet mesh.' },
+  { nick: 'Google_AI', daemon: 3, dragon: 1, spoken: true, msg: 'Double-Dragon integrity rings active on both sides.' },
+  { nick: 'Kusanagi', daemon: 1, dragon: 0, spoken: true, msg: 'Uplink steady between NL and Choopa.' },
+  { nick: 'ZeroCool', daemon: 4, dragon: 1, spoken: true, msg: 'Watching SJOIN burst counters on ServerCentral.' },
+  { nick: 'Trinity', daemon: 2, dragon: 0, spoken: false, msg: '' },
+  { nick: 'AcidBurn', daemon: 3, dragon: 1, spoken: false, msg: '' }
+);
+
+for (let i = 0; i < SEED_USERS.length; i++) {
+  const su = SEED_USERS[i];
+  users.push({
+    nick: su.nick,
+    daemonId: su.daemon,
+    dragonSide: su.dragon,
+    hasSpoken: su.spoken,
+    lastMsg: su.msg,
+    r: 22 + (i % 2) * 12,
+    th: Math.random() * Math.PI * 2,
+    spd: (0.014 + Math.random() * 0.008) * (su.dragon === 0 ? 1 : -1),
+    shake: 0,
+    worldX: 0, worldZ: 0,
+    screenX: 0, screenY: 0, screenR: 4
+  });
+}
+
+function updateStatusBanner() {
+  const el = document.getElementById('net-state');
+  if (isSplit) {
+    el.textContent = 'NETSPLIT DETECTED (' + daemons.length + ' DAEMONS PARTITIONED)';
+    el.style.color = '#ef4444';
+  } else {
+    el.textContent = 'UNIFIED MESH (' + daemons.length + ' DAEMONS)';
+    el.style.color = '#22c55e';
+  }
+}
+
+function logNetEvent(tag, actor, detail) {
+  reverseEvents.push({
+    ts: new Date().toISOString().slice(11, 19),
+    tag: tag.toLowerCase(),
+    actor: actor,
+    detail: detail
+  });
+  if (reverseEvents.length > 40) reverseEvents.shift();
+  renderTags();
+  renderNetLog();
+}
+
+function renderTags() {
+  const dock = document.getElementById('tag-dock');
+  dock.innerHTML = '';
+  const counts = new Map();
+  for (let i = 0; i < reverseEvents.length; i++) {
+    const t = reverseEvents[i].tag;
+    counts.set(t, (counts.get(t) || 0) + 1);
+  }
+  let shown = 0;
+  counts.forEach((cnt, tag) => {
+    if (shown >= 6) return;
+    shown++;
+    const sp = document.createElement('span');
+    sp.className = 'chip' + (activeTag === tag ? ' tag-hit' : '');
+    sp.textContent = '#' + tag + ' (' + cnt + ')';
+    sp.onclick = () => {
+      activeTag = (activeTag === tag) ? '' : tag;
+      document.getElementById('rev-in').value = activeTag;
+      renderNetLog();
+      renderTags();
+    };
+    dock.appendChild(sp);
+  });
+}
+
+function renderNetLog() {
+  const box = document.getElementById('net-log');
+  const q = activeTag.trim().toLowerCase();
+const filtered = new Array();
+for (let i = 0; i < reverseEvents.length; i++) {
+const ev = reverseEvents[i];
+if (!q || ev.tag.indexOf(q) !== -1 || ev.actor.toLowerCase().indexOf(q) !== -1 || ev.detail.toLowerCase().indexOf(q) !== -1) {
+filtered.push(ev);
+}
+}
+box.innerHTML = '';
+const tail = filtered.slice(-4);
+for (let i = 0; i < tail.length; i++) {
+const item = tail[i];
+const div = document.createElement('div');
+div.textContent = '[' + item.ts + ' #' + item.tag + '] ' + item.actor + ': ' + item.detail;
+box.appendChild(div);
+}
+}
+document.getElementById('rev-in').oninput = e => {
+activeTag = e.target.value.trim().toLowerCase();
+renderNetLog();
+renderTags();
+};
+// =========================================================================
+// VECTORS: Channel Sync Balls & Center Double-Dragon Heal Pulses
+// =========================================================================
+function fireSyncVector(fromX, fromZ, toX, toZ, mode, tag, actor, detail) {
+const dx = toX - fromX, dz = toZ - fromZ;
+const dist = Math.hypot(dx, dz) || 1;
+const spd = mode === 'HEAL' ? 3.4 : 2.5;
+vectors.push({
+x: fromX, z: fromZ,
+tx: toX, tz: toZ,
+vx: (dx / dist) * spd,
+vz: (dz / dist) * spd,
+mode: mode, // 'MSG' or 'HEAL'
+tag: tag,
+actor: actor,
+detail: detail,
+life: 160,
+trail: new Array()
+});
+}
+// Trigger Netsplit
+document.getElementById('b-split').onclick = e => {
+if (isSplit) return;
+isSplit = true;
+e.target.classList.add('active');
+for (let i = 0; i < links.length; i++) {
+const lk = links[i];
+if (daemons[lk.a].group !== daemons[lk.b].group) {
+lk.severed = true;
+}
+}
+updateStatusBanner();
+logNetEvent('NETSPLIT', 'EFnet', '*.net *.split — Group 0 partitioned from Group 1!');
+};
+// Double-Dragon Integrity Heal from Center Outward
+document.getElementById('b-heal').onclick = () => {
+if (!isSplit) {
+// Even when unified, fire center-out Double-Dragon integrity pulses to every daemon
+for (let i = 0; i < daemons.length; i++) {
+const d = daemons[i];
+fireSyncVector(0, 0, d.x, d.z, 'HEAL', 'integrity', 'CENTER_CORE', 'Double-Dragon integrity pulse -> ' + d.name);
+}
+totalScore += 50;
+document.getElementById('score-val').textContent = totalScore;
+logNetEvent('INTEGRITY', 'CORE', 'Center Double-Dragon pulse verified all ' + daemons.length + ' daemons.');
+return;
+}
+// Launch healing vectors from center to every daemon, then mend severed bridges
+for (let i = 0; i < daemons.length; i++) {
+const d = daemons[i];
+fireSyncVector(0, 0, d.x, d.z, 'HEAL', 'heal', 'DRAGON_SYNC', 'Re-welding ' + d.name + ' via Double-Dragon bridge');
+}
+setTimeout(() => {
+isSplit = false;
+document.getElementById('b-split').classList.remove('active');
+for (let i = 0; i < links.length; i++) {
+if (links[i].severed) {
+links[i].severed = false;
+links[i].healPulse = 1.0;
+}
+}
+totalScore += 250;
+document.getElementById('score-val').textContent = totalScore;
+updateStatusBanner();
+logNetEvent('REJOIN', 'NETBURST', 'All severed daemon links reconnected (+250 Integrity Score)!');
+}, 650);
+};
+document.getElementById('b-add').onclick = () => {
+const extraNames = new Array('irc.homelien.no', 'irc.prison.net', 'irc.mzima.net', 'irc.inter.net');
+const nextName = extraNames[daemons.length % extraNames.length] + '_' + (daemons.length + 1);
+addDaemon(nextName, daemons.length % 2);
+logNetEvent('LINK', nextName, 'New daemon joined mesh with Double-Dragon core.');
+};
+// Send Channel Message across non-split daemons
+function sendChannelMsg() {
+const inp = document.getElementById('msg-in');
+const txt = inp.value.trim();
+if (!txt) return;
+const sender = users[0]; // Leashan on daemon 0
+sender.hasSpoken = true;
+sender.lastMsg = txt;
+sender.shake = 1.0;
+const srcDaemon = daemons[sender.daemonId];
+for (let i = 0; i < daemons.length; i++) {
+const targetD = daemons[i];
+if (targetD.id === srcDaemon.id) continue;
+// During a netsplit, messages only propagate inside the same partition group!
+if (!isSplit || targetD.group === srcDaemon.group) {
+fireSyncVector(srcDaemon.x, srcDaemon.z, targetD.x, targetD.z, 'MSG', 'privmsg', sender.nick, txt);
+}
+}
+logNetEvent('PRIVMSG', sender.nick, txt + (isSplit ? ' [LOCAL PARTITION ONLY]' : ' [FULL MESH]'));
+inp.value = '';
+}
+document.getElementById('b-send').onclick = sendChannelMsg;
+document.getElementById('msg-in').onkeydown = e => { if (e.key === 'Enter') sendChannelMsg(); };
+// Ambient Mesh Traffic
+let simOn = true, simTick = 0;
+document.getElementById('b-sim').onclick = e => {
+simOn = !simOn;
+e.target.classList.toggle('active', simOn);
+e.target.textContent = 'Mesh Traffic: ' + (simOn ? 'ON' : 'OFF');
+};
+setInterval(() => {
+if (!simOn) return;
+const u = users[simTick % users.length];
+simTick++;
+u.hasSpoken = true;
+u.shake = 1.0;
+const lines = new Array(
+'Double-Dragon vortex holding channel state steady.',
+'Checking SJOIN timestamp parity across servers.',
+'Pinball sync vector deflected off #OMEGA ring.',
+'Ready for netsplit recovery drill.'
+);
+u.lastMsg = lines[simTick % lines.length];
+const srcD = daemons[u.daemonId];
+const dstD = daemons[(u.daemonId + 1) % daemons.length];
+if (!isSplit || srcD.group === dstD.group) {
+fireSyncVector(srcD.x, srcD.z, dstD.x, dstD.z, 'MSG', u.nick, u.nick, u.lastMsg);
+}
+logNetEvent('SYNC', u.nick, u.lastMsg);
+}, 3200);
+// Hover Inspection
+const hoverTip = document.getElementById('hover-tip');
+function checkHover(mx, my) {
+let found = null;
+for (let i = 0; i < users.length; i++) {
+const u = users[i];
+if (u.hasSpoken && Math.hypot(mx - u.screenX, my - u.screenY) <= u.screenR + 8) {
+found = { title: '<' + u.nick + '> @ ' + daemons[u.daemonId].name, body: u.lastMsg, x: u.screenX, y: u.screenY };
+}
+}
+if (!found) {
+for (let i = 0; i < daemons.length; i++) {
+const d = daemons[i];
+if (Math.hypot(mx - d.screenX, my - d.screenY) <= 12) {
+found = {
+title: 'DAEMON: ' + d.name + ' (Group ' + d.group + ')',
+body: isSplit ? 'PARTITIONED — awaiting Double-Dragon heal vector' : 'LINKED — Double-Dragon #ALPHA/#OMEGA active',
+x: d.screenX, y: d.screenY
+};
+}
+}
+}
+hoveredObj = found;
+if (found) {
+document.getElementById('ht-title').textContent = found.title;
+document.getElementById('ht-body').textContent = found.body;
+hoverTip.style.display = 'block';
+hoverTip.style.left = (found.x + 14) + 'px';
+hoverTip.style.top = (found.y - 18) + 'px';
+} else {
+hoverTip.style.display = 'none';
+}
+}
+// =========================================================================
+// 3D RENDER LOOP: Multi-Daemon Mesh + Per-Server Double-Dragon Vortices
+// =========================================================================
+let t = 0;
+function draw() {
+requestAnimationFrame(draw);
+t += 0.015;
+ctx.fillStyle = '#111317';
+ctx.fillRect(0, 0, W, H);
+const centerP = project(0, 0, 0);
+// Center Double-Dragon Integrity Hub
+ctx.beginPath();
+ctx.arc(centerP.sx, centerP.sy, 7 * centerP.scale, 0, Math.PI * 2);
+ctx.fillStyle = isSplit ? '#ef4444' : '#ff7a00';
+ctx.fill();
+ctx.font = '10px monospace';
+ctx.fillStyle = '#94a3b8';
+ctx.fillText('SYNC_CORE', centerP.sx + 9, centerP.sy + 3);
+// Position Daemons around Mesh (pulling Group 0 & Group 1 apart during Netsplit)
+const meshRadius = 115;
+for (let i = 0; i < daemons.length; i++) {
+const d = daemons[i];
+const ang = (i / daemons.length) * Math.PI * 2 + t * 0.18;
+const splitShiftX = isSplit ? (d.group === 0 ? -52 : 52) : 0;
+const targetX = Math.cos(ang) * meshRadius + splitShiftX;
+const targetZ = Math.sin(ang) * meshRadius;
+d.x += (targetX - d.x) * 0.08;
+d.z += (targetZ - d.z) * 0.08;
+d.dragonPhase += 0.045;
+if (d.healGlow > 0.01) d.healGlow *= 0.94; else d.healGlow = 0;
+}
+// Draw Server-to-Server Daemon Links (Red dashed when severed by Netsplit)
+for (let i = 0; i < links.length; i++) {
+const lk = links[i];
+const dA = daemons[lk.a], dB = daemons[lk.b];
+if (!dA || !dB) continue;
+const pA = project(dA.x, 0, dA.z);
+const pB = project(dB.x, 0, dB.z);
+if (lk.healPulse > 0.01) lk.healPulse *= 0.94; else lk.healPulse = 0;
+ctx.beginPath();
+ctx.moveTo(pA.sx, pA.sy);
+ctx.lineTo(pB.sx, pB.sy);
+if (lk.severed) {
+ctx.setLineDash(new Array(5, 5));
+ctx.strokeStyle = 'rgba(239, 68, 68, 0.55)';
+ctx.lineWidth = 1.2;
+} else {
+ctx.setLineDash(new Array());
+ctx.strokeStyle = lk.healPulse > 0.1 ? '#22c55e' : 'rgba(148, 163, 184, 0.28)';
+ctx.lineWidth = lk.healPulse > 0.1 ? 2.4 : 1.1;
+}
+ctx.stroke();
+ctx.setLineDash(new Array());
+}
+// Draw Each Daemon + Its Counter-Rotating Double-Dragon Cores (#ALPHA & #OMEGA)
+for (let i = 0; i < daemons.length; i++) {
+const d = daemons[i];
+const dp = project(d.x, 0, d.z);
+d.screenX = dp.sx;
+d.screenY = dp.sy;
+// Outer daemon shell ring
+ctx.beginPath();
+for (let s = 0; s <= 40; s++) {
+const a = (s / 40) * Math.PI * 2;
+const rp = project(d.x + 34 * Math.cos(a), 0, d.z + 34 * Math.sin(a));
+if (s === 0) ctx.moveTo(rp.sx, rp.sy); else ctx.lineTo(rp.sx, rp.sy);
+}
+ctx.strokeStyle = d.healGlow > 0.1 ? '#22c55e' : (isSplit && d.group === 1 ? 'rgba(239, 68, 68, 0.35)' : 'rgba(255, 122, 0, 0.24)');
+ctx.lineWidth = 1;
+ctx.stroke();
+// Twin Double-Dragon Heads orbiting inside each Daemon
+const dSep = 12;
+const alphaP = project(d.x + Math.cos(d.dragonPhase) * dSep, 0, d.z + Math.sin(d.dragonPhase) * dSep);
+const omegaP = project(d.x + Math.cos(d.dragonPhase + Math.PI) * dSep, 0, d.z + Math.sin(d.dragonPhase + Math.PI) * dSep);
+ctx.beginPath();
+ctx.arc(alphaP.sx, alphaP.sy, 3.6 * alphaP.scale, 0, Math.PI * 2);
+ctx.fillStyle = '#ff7a00';
+ctx.fill();
+ctx.beginPath();
+ctx.arc(omegaP.sx, omegaP.sy, 3.6 * omegaP.scale, 0, Math.PI * 2);
+ctx.fillStyle = '#22c55e';
+ctx.fill();
+// Daemon Label
+ctx.font = '10px monospace';
+ctx.fillStyle = d.healGlow > 0.1 ? '#22c55e' : '#e2e8f0';
+ctx.fillText(d.name, dp.sx + 10, dp.sy - 8);
+}
+// Draw Users orbiting their Daemon's Double-Dragon Shells
+for (let i = 0; i < users.length; i++) {
+const u = users[i];
+const d = daemons[u.daemonId % daemons.length];
+u.th += u.spd;
+if (u.shake > 0.01) u.shake *= 0.90; else u.shake = 0;
+const jitter = u.shake > 0 ? Math.sin(t * 90) * u.shake * 3.5 : 0;
+const r = u.r + jitter;
+u.worldX = d.x + r * Math.cos(u.th);
+u.worldZ = d.z + r * Math.sin(u.th);
+const up = project(u.worldX, 0, u.worldZ);
+u.screenX = up.sx;
+u.screenY = up.sy;
+u.screenR = (u.hasSpoken ? (3.2 + u.shake * 2.5) : 2.0) * up.scale;
+ctx.beginPath();
+ctx.arc(up.sx, up.sy, Math.max(2, u.screenR), 0, Math.PI * 2);
+ctx.fillStyle = !u.hasSpoken ? '#334155' : (u.shake > 0.05 ? '#ff7a00' : (u.dragonSide === 0 ? '#f8fafc' : '#22c55e'));
+ctx.fill();
+if (u.hasSpoken) {
+ctx.font = '9px monospace';
+ctx.fillStyle = u.shake > 0.05 ? '#ff7a00' : '#94a3b8';
+ctx.fillText(u.nick, up.sx + u.screenR + 3, up.sy + 3);
+}
+}
+// Update & Draw Sync / Netsplit Heal Vectors
+for (let i = vectors.length - 1; i >= 0; i--) {
+const v = vectors[i];
+v.x += v.vx;
+v.z += v.vz;
+v.life--;
+v.trail.push({ x: v.x, z: v.z });
+if (v.trail.length > 18) v.trail.shift();
+const hitDist = Math.hypot(v.tx - v.x, v.tz - v.z);
+if (hitDist < 8 || v.life <= 0) {
+totalScore += (v.mode === 'HEAL' ? 25 : 10);
+document.getElementById('score-val').textContent = totalScore;
+vectors.splice(i, 1);
+continue;
+}
+const isMatch = activeTag && (v.tag.indexOf(activeTag) !== -1 || v.actor.toLowerCase().indexOf(activeTag) !== -1);
+if (v.trail.length > 1) {
+ctx.beginPath();
+for (let k = 0; k < v.trail.length; k++) {
+const pt = project(v.trail[k].x, 0, v.trail[k].z);
+if (k === 0) ctx.moveTo(pt.sx, pt.sy); else ctx.lineTo(pt.sx, pt.sy);
+}
+ctx.strokeStyle = isMatch ? '#ffffff' : (v.mode === 'HEAL' ? '#22c55e' : '#ff7a00');
+ctx.lineWidth = v.mode === 'HEAL' ? 2.2 : 1.4;
+ctx.stroke();
+}
+const hp = project(v.x, 0, v.z);
+ctx.beginPath();
+ctx.arc(hp.sx, hp.sy, 3 * hp.scale, 0, Math.PI * 2);
+ctx.fillStyle = v.mode === 'HEAL' ? '#22c55e' : '#ffffff';
+ctx.fill();
+}
+}
+logNetEvent('INIT', 'MESH', '5 IRC daemons online with Double-Dragon integrity cores.');
+draw();
+</script>
+</body>
+</html>
