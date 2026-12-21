@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Abelian Sandpile Architecture &amp; Schematic Fold Visualizer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #111317; color: #f1f5f9; font-family: 'Segoe UI', Tahoma, monospace; overflow: hidden; user-select: none; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+
+  #hud { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; pointer-events: none; gap: 12px; z-index: 10; }
+  .panel { background: rgba(20, 22, 25, 0.94); border: 1px solid #2b303a; border-radius: 6px; padding: 12px; pointer-events: auto; font-size: 12px; }
+  h1 { font-size: 12px; color: #ff7a00; letter-spacing: 0.06em; margin-bottom: 8px; text-transform: uppercase; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+  input, button { background: #1a1d24; color: #f1f5f9; border: 1px solid #363c48; padding: 5px 9px; font-size: 11px; border-radius: 4px; font-family: inherit; }
+  button { cursor: pointer; }
+  button:hover { border-color: #ff7a00; color: #ff7a00; }
+  button.active { background: #ff7a00; border-color: #ff7a00; color: #111317; font-weight: bold; }
+  button.green { border-color: #22c55e; color: #22c55e; }
+
+  #chip-tip {
+    position: absolute; pointer-events: none;
+    background: rgba(17, 19, 23, 0.96);
+    border: 1px solid #ff7a00; border-left: 3px solid #ff7a00;
+    border-radius: 4px; padding: 6px 10px; font-size: 11px;
+    max-width: 290px; display: none; z-index: 15;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+  }
+  #chip-tip .ct-title { color: #ff7a00; font-weight: bold; margin-bottom: 2px; }
+  #chip-tip .ct-body { color: #e2e8f0; line-height: 1.35; }
+
+  .tag-pill {
+    display: inline-block; background: #1a1d24; border: 1px solid #363c48; color: #cbd5e1;
+    padding: 2px 7px; border-radius: 4px; font-size: 10px; cursor: pointer; margin: 2px 2px 0 0;
+  }
+  .tag-pill:hover, .tag-pill.hit { border-color: #22c55e; color: #22c55e; background: rgba(34, 197, 94, 0.14); }
+
+  #bottom-bar { position: absolute; bottom: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; gap: 12px; pointer-events: none; z-index: 10; }
+  #route-log { font-size: 10px; color: #cbd5e1; max-height: 76px; overflow-y: auto; line-height: 1.45; margin-top: 6px; background: #0d0f12; padding: 6px; border-radius: 4px; border: 1px solid #232730; }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<div id="chip-tip">
+  <div class="ct-title" id="ct-title"></div>
+  <div class="ct-body" id="ct-body"></div>
+</div>
+
+<div id="hud">
+  <div class="panel" style="width: 450px;">
+    <h1>Abelian Sandpile // Least-Function Chip Architecture</h1>
+    <div class="row">
+      <button type="button" id="b-auto" class="active">Grain Clock: ON</button>
+      <button type="button" id="b-drop" class="green">+ Drop Grain (Trigger Cascade)</button>
+      <button type="button" id="b-fold">Fold Schematic: FLAT</button>
+      <button type="button" id="b-reset">Zero Piles</button>
+    </div>
+    <div style="display:flex; justify-content:space-between; margin-top:8px; font-size:11px;">
+      <span>Topple Avalanches: <strong id="avalanche-val" style="color:#ff7a00;">0</strong></span>
+      <span>Active Grains: <strong id="grain-val" style="color:#22c55e;">0</strong></span>
+    </div>
+  </div>
+
+  <div class="panel" style="width: 325px;">
+    <h1>Organ Containment &amp; Dictionary Tags</h1>
+    <div id="organ-tags" class="row"></div>
+    <div style="color:#94a3b8; font-size:10px; margin-top:6px; line-height:1.35;">
+      • 4 organs: <b>[I/O_INGEST]</b> &rarr; <b>[DICT_PARSER]</b> &rarr; <b>[ROUTE_BUS]</b> &rarr; <b>[RENDER_ALU]</b><br>
+      • Any chip hitting <b>4 grains</b> topples 1 grain down each outgoing trace
+    </div>
+  </div>
+</div>
+
+<div id="bottom-bar">
+  <div class="panel" style="width: 450px;">
+    <h1>Inject Logical Dictionary Token (Drops onto Entry Chip)</h1>
+    <div class="row">
+      <input type="text" id="tok-in" aria-label="Dictionary token input" placeholder="Enter IRC/packet token (e.g. PRIVMSG #computers :hello)..." style="flex:1;">
+      <button type="button" id="b-send">Inject</button>
+    </div>
+  </div>
+
+  <div class="panel" style="width: 325px;">
+    <h1>Avalanche Trace &amp; Tag Containment Log</h1>
+    <div id="route-log">Click any chip to drop a grain, or toggle Fold Schematic to stack organ planes.</div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+let rotY = 0.32, rotX = 0.58, zoom = 1.65, dragging = false, lx = 0, ly = 0;
+let folded = false, foldBlend = 0, autoClock = true;
+let avalancheCount = 0, activeOrganFilter = '', hoveredChip = null;
+
+window.onresize = () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; };
+canvas.onmousedown = e => { dragging = true; lx = e.clientX; ly = e.clientY; };
+window.onmouseup = () => dragging = false;
+window.onmousemove = e => {
+  if (dragging) {
+    rotY += (e.clientX - lx) * 0.006;
+    rotX = Math.max(-1.3, Math.min(1.3, rotX + (e.clientY - ly) * 0.006));
+    lx = e.clientX; ly = e.clientY;
+  }
+  checkHover(e.clientX, e.clientY);
+};
+canvas.onwheel = e => zoom = Math.max(0.7, Math.min(4.8, zoom - e.deltaY * 0.0015));
+
+function project(x, y, z) {
+  const cy = Math.cos(rotY), sy = Math.sin(rotY);
+  const cx = Math.cos(rotX), sx = Math.sin(rotX);
+  const x1 = x * cy - z * sy, z1 = z * cy + x * sy;
+  const y2 = y * cx - z1 * sx, z2 = z1 * cx + y * sx;
+  const fov = 460 * zoom, scale = fov / (fov + z2 + 280);
+  return { sx: W / 2 + x1 * scale, sy: H / 2 + y2 * scale, scale: scale };
+}
+
+// =========================================================================
+// 1. ORGAN CONTAINMENT SEGMENTS & LEAST-FUNCTION CHIPS
+// =========================================================================
+const ORGANS = new Array(
+  { id: 'IO_INGEST',   label: '01 // I/O_INGEST',   color: '#38bdf8', tierY: -66, flatX: -135 },
+  { id: 'DICT_PARSER', label: '02 // DICT_PARSER', color: '#ff7a00', tierY: -22, flatX: -45 },
+  { id: 'ROUTE_BUS',   label: '03 // ROUTE_BUS',   color: '#a855f7', tierY:  22, flatX:  45 },
+  { id: 'RENDER_ALU',  label: '04 // RENDER_ALU',  color: '#22c55e', tierY:  66, flatX:  135 }
+);
+
+// Least-function atomic chips (each holds 0..3 grains; topples at >= 4)
+const chips = new Array(
+  // Organ 0: I/O Ingest
+  { id: 'NIC_RX',     organ: 0, flatZ: -55, foldX: -35, foldZ: -35, grains: 2, flash: 0, role: 'Raw socket byte receiver (1-byte shift register)' },
+  { id: 'RING_BUF',   organ: 0, flatZ:  55, foldX:  35, foldZ:  35, grains: 3, flash: 0, role: 'Circular ring pointer (head/tail modulo latch)' },
+
+  // Organ 1: Logical Dictionary Parser
+  { id: 'LEX_SPLIT',  organ: 1, flatZ: -65, foldX: -40, foldZ:  35, grains: 1, flash: 0, role: 'Delimiter splitter (:prefix / command / :trail)' },
+  { id: 'TAG_HASH',   organ: 1, flatZ:   0, foldX:   0, foldZ:   0, grains: 3, flash: 0, role: 'CRC/Dictionary tag containment lookup table' },
+  { id: 'NICK_GATE',  organ: 1, flatZ:  65, foldX:  40, foldZ: -35, grains: 2, flash: 0, role: 'Spoken-only nick gate (blocks silent user sieve)' },
+
+  // Organ 2: Route Bus
+  { id: 'CHAN_MUX',   organ: 2, flatZ: -55, foldX: -35, foldZ: -35, grains: 2, flash: 0, role: 'Channel vs. Private Query multiplexer' },
+  { id: 'SPLIT_CHK',  organ: 2, flatZ:  55, foldX:  35, foldZ:  35, grains: 3, flash: 0, role: 'Partition & netsplit parity comparator' },
+
+  // Organ 3: Render ALU (Sinks)
+  { id: 'VEC_LAUNCH', organ: 3, flatZ: -55, foldX: -35, foldZ:  35, grains: 1, flash: 0, role: 'Pinball vector angle & bounce velocity ALU' },
+  { id: 'ORB_PLOT',   organ: 3, flatZ:  55, foldX:  35, foldZ: -35, grains: 2, flash: 0, role: '3D shell coordinate & shake decay rasterizer' }
+);
+
+// Directed architectural traces (where toppled grains fall)
+const traces = new Array(
+  { from: 'NIC_RX',    to: 'RING_BUF',   pulse: 0 },
+  { from: 'NIC_RX',    to: 'LEX_SPLIT',  pulse: 0 },
+  { from: 'RING_BUF',  to: 'LEX_SPLIT',  pulse: 0 },
+  { from: 'RING_BUF',  to: 'TAG_HASH',   pulse: 0 },
+  { from: 'LEX_SPLIT', to: 'TAG_HASH',   pulse: 0 },
+  { from: 'LEX_SPLIT', to: 'NICK_GATE',  pulse: 0 },
+  { from: 'TAG_HASH',  to: 'CHAN_MUX',   pulse: 0 },
+  { from: 'TAG_HASH',  to: 'SPLIT_CHK',  pulse: 0 },
+  { from: 'NICK_GATE', to: 'CHAN_MUX',   pulse: 0 },
+  { from: 'CHAN_MUX',  to: 'VEC_LAUNCH', pulse: 0 },
+  { from: 'CHAN_MUX',  to: 'ORB_PLOT',   pulse: 0 },
+  { from: 'SPLIT_CHK', to: 'VEC_LAUNCH', pulse: 0 },
+  { from: 'SPLIT_CHK', to: 'ORB_PLOT',   pulse: 0 }
+);
+
+const chipMap = new Map();
+for (let i = 0; i < chips.length; i++) {
+  chips[i].wx = 0; chips[i].wy = 0; chips[i].wz = 0;
+  chips[i].sx = 0; chips[i].sy = 0; chips[i].sr = 10;
+  chipMap.set(chips[i].id, chips[i]);
+}
+
+const flyingGrains = new Array();
+const logEntries = new Array();
+
+function addLog(tag, text) {
+  logEntries.push({ ts: new Date().toISOString().slice(11, 19), tag: tag, text: text });
+  if (logEntries.length > 30) logEntries.shift();
+  const box = document.getElementById('route-log');
+  box.innerHTML = '';
+  const filtered = logEntries.filter(e => !activeOrganFilter || e.tag === activeOrganFilter);
+  const tail = filtered.slice(-4);
+  for (let i = 0; i < tail.length; i++) {
+    const div = document.createElement('div');
+    div.textContent = '[' + tail[i].ts + ' ' + tail[i].tag + '] ' + tail[i].text;
+    box.appendChild(div);
+  }
+}
+
+// Render Organ Containment Filter Pills
+function buildOrganPills() {
+  const dock = document.getElementById('organ-tags');
+  dock.innerHTML = '';
+  for (let i = 0; i < ORGANS.length; i++) {
+    const org = ORGANS[i];
+    const sp = document.createElement('span');
+    sp.className = 'tag-pill' + (activeOrganFilter === org.id ? ' hit' : '');
+sp.textContent = org.id;
+sp.onclick = () => {
+activeOrganFilter = (activeOrganFilter === org.id) ? '' : org.id;
+buildOrganPills();
+addLog(org.id, activeOrganFilter ? 'Filtered trace log to ' + org.id : 'Showing all organ traces');
+};
+dock.appendChild(sp);
+}
+}
+buildOrganPills();
+// =========================================================================
+// 2. ABELIAN SANDPILE TOPPLE ENGINE (Critical Threshold = 4 Grains)
+// =========================================================================
+function dropGrain(chipId, tokenLabel = 'GRAIN') {
+const c = chipMap.get(chipId);
+if (!c) return;
+c.grains += 1;
+c.flash = 1.0;
+if (c.grains >= 4) {
+toppleChip(c, tokenLabel);
+}
+updateCounters();
+}
+function toppleChip(chip, tokenLabel) {
+avalancheCount++;
+chip.grains -= 4;
+chip.flash = 1.0;
+const orgName = ORGANS[chip.organ].id;
+const outgoing = traces.filter(t => t.from === chip.id);
+if (outgoing.length === 0) {
+// Sink chip in RENDER_ALU discharges to screen frame
+addLog(orgName, chip.id + ' discharged 4 grains to 3D frame [' + tokenLabel + ']');
+return;
+}
+addLog(orgName, chip.id + ' toppled (>=4) -> shed grains along ' + outgoing.length + ' traces');
+for (let i = 0; i < outgoing.length; i++) {
+const tr = outgoing[i];
+tr.pulse = 1.0;
+const dst = chipMap.get(tr.to);
+flyingGrains.push({
+from: chip,
+to: dst,
+progress: 0,
+speed: 0.045,
+token: tokenLabel,
+color: ORGANS[chip.organ].color
+});
+}
+}
+function updateCounters() {
+let sum = 0;
+for (let i = 0; i < chips.length; i++) sum += chips[i].grains;
+document.getElementById('avalanche-val').textContent = avalancheCount;
+document.getElementById('grain-val').textContent = sum;
+}
+// Controls
+document.getElementById('b-drop').onclick = () => dropGrain('NIC_RX', 'PULSE');
+document.getElementById('b-fold').onclick = e => {
+folded = !folded;
+e.target.classList.toggle('active', folded);
+e.target.textContent = 'Fold Schematic: ' + (folded ? '3D STACK' : 'FLAT');
+addLog('ARCH', folded ? 'Folded 4 organs into vertical 3D chip stack.' : 'Unfolded schematic into flat PCB trace view.');
+};
+document.getElementById('b-reset').onclick = () => {
+for (let i = 0; i < chips.length; i++) chips[i].grains = 0;
+flyingGrains.length = 0;
+avalancheCount = 0;
+updateCounters();
+addLog('RESET', 'All Abelian sandpile registers zeroed.');
+};
+document.getElementById('b-auto').onclick = e => {
+autoClock = !autoClock;
+e.target.classList.toggle('active', autoClock);
+e.target.textContent = 'Grain Clock: ' + (autoClock ? 'ON' : 'OFF');
+};
+setInterval(() => {
+if (!autoClock) return;
+const entryChips = new Array('NIC_RX', 'RING_BUF', 'LEX_SPLIT');
+const pick = entryChips[Math.floor(Math.random() * entryChips.length)];
+dropGrain(pick, 'CLK');
+}, 1400);
+function injectCustomToken() {
+const inp = document.getElementById('tok-in');
+const txt = inp.value.trim();
+if (!txt) return;
+// Drop multiple grains proportional to token segments to trigger an immediate cascade
+const parts = txt.split(/\s+/);
+for (let i = 0; i < Math.min(parts.length, 4); i++) {
+setTimeout(() => dropGrain('NIC_RX', parts[i]), i * 140);
+}
+addLog('IO_INGEST', 'Injected "' + txt + '" (' + Math.min(parts.length, 4) + ' grains)');
+inp.value = '';
+}
+document.getElementById('b-send').onclick = injectCustomToken;
+document.getElementById('tok-in').onkeydown = e => { if (e.key === 'Enter') injectCustomToken(); };
+// Hover & Click on Individual Least-Function Chips
+const tipBox = document.getElementById('chip-tip');
+function checkHover(mx, my) {
+let found = null;
+for (let i = 0; i < chips.length; i++) {
+const c = chips[i];
+if (Math.hypot(mx - c.sx, my - c.sy) <= c.sr + 8) found = c;
+}
+hoveredChip = found;
+if (found) {
+const org = ORGANS[found.organ];
+document.getElementById('ct-title').textContent = found.id + ' [' + org.id + '] — Grains: ' + found.grains + '/4';
+document.getElementById('ct-body').textContent = found.role + ' (Click chip to drop +1 grain)';
+tipBox.style.display = 'block';
+tipBox.style.left = (found.sx + 16) + 'px';
+tipBox.style.top = (found.sy - 20) + 'px';
+canvas.style.cursor = 'pointer';
+} else {
+tipBox.style.display = 'none';
+canvas.style.cursor = dragging ? 'grabbing' : 'default';
+}
+}
+canvas.onclick = () => {
+if (hoveredChip) {
+dropGrain(hoveredChip.id, 'CLICK');
+}
+};
+// =========================================================================
+// 3. 3D SCHEMATIC FOLD RENDER LOOP
+// =========================================================================
+function draw() {
+requestAnimationFrame(draw);
+ctx.fillStyle = '#111317';
+ctx.fillRect(0, 0, W, H);
+// Smoothly interpolate between Flat Schematic (0) and Folded 3D Stack (1)
+const targetFold = folded ? 1 : 0;
+foldBlend += (targetFold - foldBlend) * 0.08;
+// Draw Organ Containment Zones (4 segmented architectural boundaries)
+for (let i = 0; i < ORGANS.length; i++) {
+const org = ORGANS[i];
+const isDimmed = activeOrganFilter && activeOrganFilter !== org.id;
+const cx = org.flatX * (1 - foldBlend);
+const cy = org.tierY * foldBlend;
+const halfW = 36 * (1 - foldBlend) + 68 * foldBlend;
+const halfD = 88 * (1 - foldBlend) + 68 * foldBlend;
+const p1 = project(cx - halfW, cy, -halfD);
+const p2 = project(cx + halfW, cy, -halfD);
+const p3 = project(cx + halfW, cy,  halfD);
+const p4 = project(cx - halfW, cy,  halfD);
+ctx.beginPath();
+ctx.moveTo(p1.sx, p1.sy);
+ctx.lineTo(p2.sx, p2.sy);
+ctx.lineTo(p3.sx, p3.sy);
+ctx.lineTo(p4.sx, p4.sy);
+ctx.closePath();
+ctx.strokeStyle = isDimmed ? 'rgba(71, 85, 105, 0.22)' : org.color;
+ctx.lineWidth = isDimmed ? 0.8 : 1.3;
+ctx.stroke();
+ctx.font = '10px monospace';
+ctx.fillStyle = isDimmed ? '#475569' : org.color;
+ctx.fillText(org.label, p1.sx + 4, p1.sy - 5);
+}
+// Compute World Coordinates for Each Chip
+for (let i = 0; i < chips.length; i++) {
+const c = chips[i];
+const org = ORGANS[c.organ];
+const flatX = org.flatX, flatY = 0, flatZ = c.flatZ;
+const stackX = c.foldX, stackY = org.tierY, stackZ = c.foldZ;
+c.wx = flatX + (stackX - flatX) * foldBlend;
+c.wy = flatY + (stackY - flatY) * foldBlend;
+c.wz = flatZ + (stackZ - flatZ) * foldBlend;
+const p = project(c.wx, c.wy, c.wz);
+c.sx = p.sx;
+c.sy = p.sy;
+c.sr = (8 + c.grains * 2.2) * p.scale;
+if (c.flash > 0.01) c.flash *= 0.90; else c.flash = 0;
+}
+// Draw Directed Architectural Traces
+for (let i = 0; i < traces.length; i++) {
+const tr = traces[i];
+const a = chipMap.get(tr.from);
+const b = chipMap.get(tr.to);
+if (tr.pulse > 0.01) tr.pulse *= 0.92; else tr.pulse = 0;
+ctx.beginPath();
+ctx.moveTo(a.sx, a.sy);
+ctx.lineTo(b.sx, b.sy);
+ctx.strokeStyle = tr.pulse > 0.1 ? '#ff7a00' : 'rgba(148, 163, 184, 0.25)';
+ctx.lineWidth = tr.pulse > 0.1 ? 2.0 : 1.0;
+ctx.stroke();
+}
+// Update & Draw Flying Avalanche Grains
+for (let i = flyingGrains.length - 1; i >= 0; i--) {
+const fg = flyingGrains[i];
+fg.progress += fg.speed;
+if (fg.progress >= 1.0) {
+dropGrain(fg.to.id, fg.token);
+flyingGrains.splice(i, 1);
+continue;
+}
+const gx = fg.from.wx + (fg.to.wx - fg.from.wx) * fg.progress;
+const gy = fg.from.wy + (fg.to.wy - fg.from.wy) * fg.progress;
+const gz = fg.from.wz + (fg.to.wz - fg.from.wz) * fg.progress;
+const gp = project(gx, gy, gz);
+ctx.beginPath();
+ctx.arc(gp.sx, gp.sy, 3.6 * gp.scale, 0, Math.PI * 2);
+ctx.fillStyle = fg.color;
+ctx.fill();
+}
+// Draw Least-Function Chips & Stacked Grain Pips (0..3)
+for (let i = 0; i < chips.length; i++) {
+const c = chips[i];
+const org = ORGANS[c.organ];
+const isDimmed = activeOrganFilter && activeOrganFilter !== org.id;
+// Chip IC Package Square/Circle
+ctx.beginPath();
+ctx.arc(c.sx, c.sy, Math.max(5, c.sr), 0, Math.PI * 2);
+ctx.fillStyle = c.flash > 0.15 ? '#ffffff' : '#1a1d24';
+ctx.fill();
+ctx.strokeStyle = isDimmed ? '#334155' : org.color;
+ctx.lineWidth = c.grains === 3 ? 2.4 : 1.4; // Glows thick when 1 grain away from toppling!
+ctx.stroke();
+// Draw Grain Count Dots inside Chip (0 to 3 grains)
+ctx.font = 'bold 10px monospace';
+ctx.fillStyle = isDimmed ? '#475569' : '#f8fafc';
+ctx.fillText(c.grains, c.sx - 3, c.sy + 3);
+// Chip Label
+ctx.font = '9px monospace';
+ctx.fillStyle = isDimmed ? '#475569' : '#cbd5e1';
+ctx.fillText(c.id, c.sx + c.sr + 4, c.sy + 3);
+}
+}
+updateCounters();
+addLog('ARCH', 'Abelian sandpile architecture online — 4 contained organs, 9 atomic chips.');
+draw();
+</script>
+</body>
+</html>
