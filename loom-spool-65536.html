@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Loom Spool — 65,536 Sphere &amp; Clock Ratio</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0f1115; color: #e2e8f0; font-family: 'Segoe UI', Tahoma, monospace; overflow: hidden; user-select: none; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+
+  #hud { position: absolute; top: 16px; left: 16px; right: 16px; display: flex; justify-content: space-between; pointer-events: none; gap: 12px; z-index: 10; }
+  .panel { background: rgba(18, 20, 25, 0.90); border: 1px solid #282d37; border-radius: 8px; padding: 14px; pointer-events: auto; font-size: 12px; }
+  h1 { font-size: 12px; color: #f59e0b; letter-spacing: 0.06em; margin-bottom: 8px; text-transform: uppercase; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+  button { background: #181b22; color: #e2e8f0; border: 1px solid #333946; padding: 6px 11px; font-size: 11px; border-radius: 5px; font-family: inherit; cursor: pointer; }
+  button:hover { border-color: #f59e0b; color: #f59e0b; }
+  button.active { background: #f59e0b; border-color: #f59e0b; color: #0f1115; font-weight: bold; }
+
+  .stat-row { display: flex; justify-content: space-between; gap: 16px; margin-top: 8px; font-size: 11px; color: #94a3b8; }
+  .stat-row strong { color: #38bdf8; }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div class="panel" style="width: 390px;">
+    <h1>3D Loom Spool // 65,536 Circle Sphere</h1>
+    <div class="row">
+      <button type="button" id="b-inc" class="active">Include Clock (100%)</button>
+      <button type="button" id="b-omit">Omit Clock (94.51%)</button>
+      <button type="button" id="b-pace">Pace: Gentle Rest</button>
+    </div>
+    <div class="stat-row">
+      <span>Active States: <strong id="st-count">65,536 / 65,536</strong></span>
+      <span>Active Share: <strong id="st-pct" style="color:#22c55e;">100.00%</strong></span>
+    </div>
+  </div>
+
+  <div class="panel" style="width: 300px;">
+    <h1>Loom Thread Proportions</h1>
+    <div style="font-size:11px; color:#94a3b8; line-height:1.5;">
+      • Full 16-bit Spool: <strong style="color:#e2e8f0;">65,536</strong> (100%)<br>
+      • Omitted MM:SS Clock: <strong style="color:#f59e0b;">3,600</strong> (5.49%)<br>
+      • Remaining Spool: <strong style="color:#22c55e;">61,936</strong> (94.51%)
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+
+let rotY = 0.4, rotX = 0.35, zoom = 1.0, dragging = false, lx = 0, ly = 0;
+let omitClock = false;
+let spinSpeed = 0.0035; // Gentle, calm rotation speed
+
+window.onresize = () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; };
+canvas.onmousedown = e => { dragging = true; lx = e.clientX; ly = e.clientY; };
+window.onmouseup = () => dragging = false;
+window.onmousemove = e => {
+  if (dragging) {
+    rotY += (e.clientX - lx) * 0.005;
+    rotX = Math.max(-1.4, Math.min(1.4, rotX + (e.clientY - ly) * 0.005));
+    lx = e.clientX; ly = e.clientY;
+  }
+};
+canvas.onwheel = e => zoom = Math.max(0.6, Math.min(2.4, zoom - e.deltaY * 0.001));
+
+function project(x, y, z) {
+  const cy = Math.cos(rotY), sy = Math.sin(rotY);
+  const cx = Math.cos(rotX), sx = Math.sin(rotX);
+  const x1 = x * cy - z * sy;
+  const z1 = z * cy + x * sy;
+  const y2 = y * cx - z1 * sx;
+  const z2 = z1 * cx + y * sx;
+  const fov = 520 * zoom;
+  const scale = fov / (fov + z2 + 340);
+  return { sx: W / 2 + x1 * scale, sy: H / 2 + y2 * scale, z: z2 };
+}
+
+document.getElementById('b-inc').onclick = e => {
+  omitClock = false;
+  e.target.classList.add('active');
+  document.getElementById('b-omit').classList.remove('active');
+  document.getElementById('st-count').textContent = '65,536 / 65,536';
+  document.getElementById('st-pct').textContent = '100.00%';
+  document.getElementById('st-pct').style.color = '#22c55e';
+};
+
+document.getElementById('b-omit').onclick = e => {
+  omitClock = true;
+  e.target.classList.add('active');
+  document.getElementById('b-inc').classList.remove('active');
+  document.getElementById('st-count').textContent = '61,936 / 65,536';
+  document.getElementById('st-pct').textContent = '94.51% (-5.49% clock)';
+  document.getElementById('st-pct').style.color = '#f59e0b';
+};
+
+let calmMode = true;
+document.getElementById('b-pace').onclick = e => {
+  calmMode = !calmMode;
+  spinSpeed = calmMode ? 0.0035 : 0.011;
+  e.target.textContent = calmMode ? 'Pace: Gentle Rest' : 'Pace: Steady Loom';
+};
+
+let breath = 0;
+function draw() {
+  requestAnimationFrame(draw);
+  if (!dragging) rotY += spinSpeed;
+  breath += 0.015;
+
+  ctx.fillStyle = '#0f1115';
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle breathing radius for visual ease
+  const baseR = Math.min(W, H) * 0.30 + Math.sin(breath) * 3.5;
+
+  // 1. Draw Latitude Circles (Horizontal Loom Rings)
+  const latSteps = 18;
+  for (let i = 1; i < latSteps; i++) {
+    const phi = (i / latSteps) * Math.PI - Math.PI / 2; // -PI/2 to +PI/2
+    const y = Math.sin(phi) * baseR;
+    const ringR = Math.cos(phi) * baseR;
+
+    // Equatorial 5.49% band represents the 3,600 omitted MM:SS clock states
+    const isClockBand = Math.abs(phi) < 0.11;
+
+    ctx.beginPath();
+    for (let s = 0; s <= 72; s++) {
+      const theta = (s / 72) * Math.PI * 2;
+      const p = project(Math.cos(theta) * ringR, y, Math.sin(theta) * ringR);
+      if (s === 0) ctx.moveTo(p.sx, p.sy);
+      else ctx.lineTo(p.sx, p.sy);
+    }
+
+    if (omitClock && isClockBand) {
+      ctx.setLineDash(new Array(4, 6));
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.25)';
+      ctx.lineWidth = 1.0;
+    } else {
+      ctx.setLineDash(new Array());
+      ctx.strokeStyle = isClockBand ? 'rgba(245, 158, 11, 0.55)' : 'rgba(56, 189, 248, 0.28)';
+      ctx.lineWidth = isClockBand ? 1.4 : 1.0;
+    }
+    ctx.stroke();
+    ctx.setLineDash(new Array());
+  }
+
+  // 2. Draw Longitude Circles (Vertical Interwoven Spool Meridians)
+  const lonSteps = 16;
+  for (let j = 0; j < lonSteps; j++) {
+    const lon = (j / lonSteps) * Math.PI;
+    ctx.beginPath();
+    for (let s = 0; s <= 72; s++) {
+      const a = (s / 72) * Math.PI * 2;
+      const x = Math.cos(a) * Math.cos(lon) * baseR;
+      const y = Math.sin(a) * baseR;
+      const z = Math.cos(a) * Math.sin(lon) * baseR;
+      const p = project(x, y, z);
+      if (s === 0) ctx.moveTo(p.sx, p.sy);
+      else ctx.lineTo(p.sx, p.sy);
+    }
+    ctx.strokeStyle = (j % 4 === 0) ? 'rgba(245, 158, 11, 0.34)' : 'rgba(148, 163, 184, 0.18)';
+    ctx.lineWidth = (j % 4 === 0) ? 1.3 : 0.9;
+    ctx.stroke();
+  }
+
+  // 3. Soft Diagonal Loom Winding Thread
+  ctx.beginPath();
+  const turns = 6;
+  for (let s = 0; s <= 240; s++) {
+    const u = s / 240;
+    const phi = (u - 0.5) * Math.PI;
+    const theta = u * Math.PI * 2 * turns + breath * 0.3;
+    const r = Math.cos(phi) * baseR;
+    const p = project(Math.cos(theta) * r, Math.sin(phi) * baseR, Math.sin(theta) * r);
+    if (s === 0) ctx.moveTo(p.sx, p.sy);
+    else ctx.lineTo(p.sx, p.sy);
+  }
+  ctx.strokeStyle = omitClock ? 'rgba(34, 197, 94, 0.45)' : 'rgba(245, 158, 11, 0.42)';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+}
+
+draw();
+</script>
+</body>
+</html>
