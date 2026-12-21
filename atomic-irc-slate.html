@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Atomic IRC 3D Slate — Kinetic Message Shake</title>
+<title>Atomic IRC 3D Slate — Lobby Hover & Private Popup</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: #111317; color: #f1f5f9; font-family: 'Segoe UI', Tahoma, monospace; overflow: hidden; user-select: none; }
   canvas { display: block; width: 100vw; height: 100vh; }
 
-  #hud { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; pointer-events: none; gap: 12px; }
+  #hud { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; pointer-events: none; gap: 12px; z-index: 10; }
   .panel { background: rgba(20, 22, 25, 0.92); border: 1px solid #2b303a; border-radius: 6px; padding: 12px; pointer-events: auto; font-size: 12px; }
   h1 { font-size: 12px; color: #ff7a00; letter-spacing: 0.06em; margin-bottom: 8px; text-transform: uppercase; }
   .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
@@ -19,59 +19,121 @@
   button:hover { border-color: #ff7a00; color: #ff7a00; }
   button.active { background: #ff7a00; border-color: #ff7a00; color: #111317; font-weight: bold; }
 
-  #chat-box { position: absolute; bottom: 14px; left: 14px; width: 380px; max-height: 240px; display: flex; flex-direction: column; }
-  #log { flex: 1; overflow-y: auto; font-size: 11px; line-height: 1.45; margin-bottom: 8px; max-height: 160px; padding-right: 4px; }
-  .msg { margin-bottom: 3px; }
-  .nick { color: #ff7a00; font-weight: bold; }
-  .sys { color: #22c55e; }
+  /* Floating Lobby Hover Tooltip over Spinning Particles */
+  #lobby-hover {
+    position: absolute;
+    pointer-events: none;
+    background: rgba(17, 19, 23, 0.94);
+    border: 1px solid #ff7a00;
+    border-left: 3px solid #ff7a00;
+    border-radius: 4px;
+    padding: 6px 10px;
+    font-size: 11px;
+    max-width: 260px;
+    display: none;
+    z-index: 15;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+  }
+  #lobby-hover .lh-nick { color: #ff7a00; font-weight: bold; margin-bottom: 2px; }
+  #lobby-hover .lh-msg { color: #e2e8f0; word-wrap: break-word; }
+
+  /* Compact Bottom Lobby Input Bar */
+  #lobby-bar {
+    position: absolute; bottom: 14px; left: 14px; width: 340px; z-index: 10;
+  }
+
+  /* Private Message Diagnostic Popup Box */
+  #pm-popup {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 390px;
+    background: rgba(16, 18, 22, 0.97);
+    border: 1px solid #22c55e;
+    border-top: 3px solid #22c55e;
+    border-radius: 6px;
+    padding: 14px;
+    z-index: 30;
+    display: none;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.85);
+  }
+  .pm-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; border-bottom: 1px solid #2b303a; padding-bottom: 6px; }
+  .pm-title { color: #22c55e; font-weight: bold; font-size: 12px; letter-spacing: 0.05em; }
+  #pm-log { max-height: 160px; overflow-y: auto; font-size: 11px; line-height: 1.5; margin-bottom: 10px; background: #0d0f12; padding: 8px; border-radius: 4px; border: 1px solid #232730; user-select: text; }
+  .pm-line { margin-bottom: 4px; }
 </style>
 </head>
 <body>
 
 <canvas id="c"></canvas>
 
-<div id="hud">
-  <div class="panel">
-    <h1>Atomic IRC // Kinetic Particle Shake</h1>
-    <div class="row">
-      <input id="ws-url" value="ws://127.0.0.1:8765" size="18" />
-      <button id="b-ws">Connect WS</button>
-      <button id="b-sim" class="active">Demo Channel: ON</button>
-    </div>
-  </div>
+<!-- Floating Lobby Callout over Spinning Particle -->
+<div id="lobby-hover">
+  <div class="lh-nick" id="lh-nick"></div>
+  <div class="lh-msg" id="lh-msg"></div>
+</div>
 
-  <div class="panel" style="width: 240px;">
-    <h1>Channel Telemetry</h1>
-    <div style="display:flex; justify-content:space-between;"><span>Active Users:</span><strong id="u-count" style="color:#22c55e;">0</strong></div>
-    <div style="display:flex; justify-content:space-between; margin-top:4px;"><span>Trigger Mode:</span><strong style="color:#ff7a00;">Radial Shake</strong></div>
-    <div style="color:#94a3b8; font-size:10px; margin-top:6px;">Drag to rotate · Scroll to zoom</div>
+<!-- Private Message Diagnostic Popup -->
+<div id="pm-popup">
+  <div class="pm-head">
+    <span class="pm-title" id="pm-title">PRIVATE DIAGNOSTIC // DIRECT QUERY</span>
+    <button id="pm-close" style="padding:2px 7px;">X</button>
+  </div>
+  <div id="pm-log"></div>
+  <div class="row">
+    <input id="pm-in" placeholder="Reply privately..." style="flex:1;" />
+    <button id="pm-send" style="border-color:#22c55e; color:#22c55e;">Send PM</button>
   </div>
 </div>
 
-<div class="panel" id="chat-box">
-  <h1>#lobby — Live Feed</h1>
-  <div id="log"></div>
+<div id="hud">
+  <div class="panel">
+    <h1>Atomic IRC // Lobby Orbit &amp; PM Popup</h1>
+    <div class="row">
+      <input id="ws-url" value="ws://127.0.0.1:8765" size="18" />
+      <button id="b-ws">Connect WS</button>
+      <button id="b-sim" class="active">Demo Traffic: ON</button>
+      <button id="b-test-pm">Test Private Popup</button>
+    </div>
+  </div>
+
+  <div class="panel" style="width: 255px;">
+    <h1>#Lobby Orb Telemetry</h1>
+    <div style="display:flex; justify-content:space-between;"><span>Orbiting Users:</span><strong id="u-count" style="color:#22c55e;">0</strong></div>
+    <div style="color:#94a3b8; font-size:10px; margin-top:6px; line-height:1.4;">
+      • Hover any spinning user to read their last #lobby line<br>
+      • Click any user particle to open Private Query popup
+    </div>
+  </div>
+</div>
+
+<div class="panel" id="lobby-bar">
+  <h1>Broadcast to #Lobby</h1>
   <div class="row">
-    <input id="msg-in" placeholder="Type message to shake your node..." style="flex:1;" />
+    <input id="msg-in" placeholder="Message #lobby (shakes your orb node)..." style="flex:1;" />
     <button id="b-send">Send</button>
   </div>
 </div>
 
 <script>
+const MY_NICK = 'Leashan';
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 let W = canvas.width = window.innerWidth;
 let H = canvas.height = window.innerHeight;
 let rotY = 0.4, rotX = 0.48, zoom = 2.4, dragging = false, lx = 0, ly = 0;
+let hoveredUser = null, activePmTarget = null;
 
 window.onresize = () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; };
 canvas.onmousedown = e => { dragging = true; lx = e.clientX; ly = e.clientY; };
 window.onmouseup = () => dragging = false;
 window.onmousemove = e => {
-  if (!dragging) return;
-  rotY += (e.clientX - lx) * 0.006;
-  rotX = Math.max(-1.3, Math.min(1.3, rotX + (e.clientY - ly) * 0.006));
-  lx = e.clientX; ly = e.clientY;
+  if (dragging) {
+    rotY += (e.clientX - lx) * 0.006;
+    rotX = Math.max(-1.3, Math.min(1.3, rotX + (e.clientY - ly) * 0.006));
+    lx = e.clientX; ly = e.clientY;
+  }
+  checkHover(e.clientX, e.clientY);
 };
 canvas.onwheel = e => zoom = Math.max(0.9, Math.min(5.5, zoom - e.deltaY * 0.0015));
 
@@ -84,7 +146,6 @@ function project(x, y, z) {
   return { sx: W / 2 + x1 * scale, sy: H / 2 + y2 * scale, scale };
 }
 
-// User Nodes Map
 const users = new Map();
 const SHELLS =;
 
@@ -97,137 +158,211 @@ function ensureUser(nick, shellIdx = null) {
     th: Math.random() * Math.PI * 2,
     ph: (Math.random() - 0.5) * 0.35,
     spd: (0.004 + Math.random() * 0.004) * (idx % 2 === 0 ? 1 : -1),
-    shake: 0
+    shake: 0,
+    lastLobbyMsg: '(in #lobby — idle)',
+    screenX: 0, screenY: 0, screenR: 5
   };
   users.set(nick, u);
   document.getElementById('u-count').textContent = users.size;
   return u;
 }
 
-function triggerMessage(nick, text) {
+// 1. Public #Lobby Message -> Shakes particle & updates hover callout
+function handleLobbyMessage(nick, text) {
   const u = ensureUser(nick);
-  u.shake = 1.0; // Trigger kinetic shake instead of audio
-  const log = document.getElementById('log');
-  log.innerHTML += `<div class="msg"><span class="nick">&lt;${nick}&gt;</span> ${text}</div>`;
-  log.scrollTop = log.scrollHeight;
+  u.shake = 1.0;
+  u.lastLobbyMsg = text;
 }
 
-// Local User + Simulated IRC Activity
-ensureUser('Leashan', 0);
+// 2. Private Message -> Opens Diagnostic Popup Box
+function openPrivatePopup(nick, incomingText = null) {
+  const u = ensureUser(nick);
+  u.shake = 1.0;
+  activePmTarget = nick;
+  document.getElementById('pm-title').textContent = `PRIVATE DIAGNOSTIC // <${nick}>`;
+  const pmLog = document.getElementById('pm-log');
+  if (incomingText) {
+    pmLog.innerHTML += `<div class="pm-line"><span style="color:#22c55e; font-weight:bold;">&lt;${nick}&gt;</span> ${incomingText}</div>`;
+  } else if (!pmLog.innerHTML) {
+    pmLog.innerHTML = `<div class="pm-line" style="color:#94a3b8;">Direct query session open with ${nick}.</div>`;
+  }
+  document.getElementById('pm-popup').style.display = 'block';
+  pmLog.scrollTop = pmLog.scrollHeight;
+}
+
+document.getElementById('pm-close').onclick = () => {
+  document.getElementById('pm-popup').style.display = 'none';
+  activePmTarget = null;
+};
+
+function sendPm() {
+  const inp = document.getElementById('pm-in');
+  const txt = inp.value.trim();
+  if (!txt || !activePmTarget) return;
+  const pmLog = document.getElementById('pm-log');
+  pmLog.innerHTML += `<div class="pm-line"><span style="color:#ff7a00; font-weight:bold;">&lt;${MY_NICK}&gt;</span> ${txt}</div>`;
+  pmLog.scrollTop = pmLog.scrollHeight;
+  if (ws && ws.readyState === 1) ws.send(`PRIVMSG ${activePmTarget} :${txt}`);
+  inp.value = '';
+}
+document.getElementById('pm-send').onclick = sendPm;
+document.getElementById('pm-in').onkeydown = e => { if (e.key === 'Enter') sendPm(); };
+
+// Hover Detection over Spinning Particles
+const hoverBox = document.getElementById('lobby-hover');
+function checkHover(mx, my) {
+  let found = null;
+  users.forEach(u => {
+    if (Math.hypot(mx - u.screenX, my - u.screenY) <= u.screenR + 7) found = u;
+  });
+  hoveredUser = found;
+  if (found) {
+    document.getElementById('lh-nick').textContent = `<${found.nick}> @ #lobby`;
+    document.getElementById('lh-msg').textContent = found.lastLobbyMsg;
+    hoverBox.style.display = 'block';
+    canvas.style.cursor = 'pointer';
+  } else {
+    hoverBox.style.display = 'none';
+    canvas.style.cursor = dragging ? 'grabbing' : 'default';
+  }
+}
+
+// Click Particle to Open Private Popup
+canvas.onclick = () => {
+  if (hoveredUser && hoveredUser.nick !== MY_NICK) {
+    openPrivatePopup(hoveredUser.nick);
+  }
+};
+
+// Seed Lobby Users
+ensureUser(MY_NICK, 0);
 ['ZeroCool', 'AcidBurn', 'Kusanagi', 'Neo', 'Morpheus', 'Trinity', 'Ghost'].forEach((n, i) => ensureUser(n, (i + 1) % 4));
 
 let simOn = true, ws = null;
 setInterval(() => {
   if (!simOn) return;
   const nicks = ['ZeroCool', 'AcidBurn', 'Kusanagi', 'Neo', 'Trinity'];
-  const lines = ['ping check on shell 2', 'packet orbit steady', 'no audio needed, visual shake active', 'syncing channel state', 'clean frame'];
-  triggerMessage(nicks[Math.floor(Math.random() * nicks.length)], lines[Math.floor(Math.random() * lines.length)]);
-}, 1800);
+  const lines = [
+    'ping check on shell 2',
+    'packet orbit steady around lobby orb',
+    'hover node to inspect last line',
+    'syncing channel state',
+    'clean frame — no audio ping'
+  ];
+  handleLobbyMessage(nicks[Math.floor(Math.random() * nicks.length)], lines[Math.floor(Math.random() * lines.length)]);
+}, 1700);
 
-// Send local message
-function sendLocal() {
+// Send #Lobby Message
+function sendLobby() {
   const inp = document.getElementById('msg-in');
   const txt = inp.value.trim();
   if (!txt) return;
-  triggerMessage('Leashan', txt);
+  handleLobbyMessage(MY_NICK, txt);
   if (ws && ws.readyState === 1) ws.send(`PRIVMSG #lobby :${txt}`);
   inp.value = '';
 }
-document.getElementById('b-send').onclick = sendLocal;
-document.getElementById('msg-in').onkeydown = e => { if (e.key === 'Enter') sendLocal(); };
-
+document.getElementById('b-send').onclick = sendLobby;
+document.getElementById('msg-in').onkeydown = e => { if (e.key === 'Enter') sendLobby(); };
+document.getElementById('b-test-pm').onclick = () => {
+openPrivatePopup('Kusanagi', 'Direct diagnostic query: shell telemetry verified.');
+};
 // Optional WebSocket IRC Bridge
 document.getElementById('b-ws').onclick = () => {
-  if (ws) { ws.close(); return; }
-  const url = document.getElementById('ws-url').value.trim();
-  ws = new WebSocket(url);
-  ws.onopen = () => {
-    simOn = false;
-    document.getElementById('b-sim').classList.remove('active');
-    document.getElementById('b-sim').textContent = 'Demo Channel: OFF';
-    document.getElementById('b-ws').classList.add('active');
-    document.getElementById('b-ws').textContent = 'WS Connected';
-    document.getElementById('log').innerHTML += `<div class="msg sys">* Connected to ${url}</div>`;
-  };
-  ws.onmessage = ev => {
-    // Parses raw IRC lines: ":Nick!user@host PRIVMSG #channel :hello"
-    const m = ev.data.match(/^:([^!]+)!\S+\s+PRIVMSG\s+\S+\s+:(.+)/);
-    if (m) triggerMessage(m[1], m[2]);
-  };
-  ws.onclose = () => {
-    ws = null;
-    document.getElementById('b-ws').classList.remove('active');
-    document.getElementById('b-ws').textContent = 'Connect WS';
-  };
+if (ws) { ws.close(); return; }
+const url = document.getElementById('ws-url').value.trim();
+ws = new WebSocket(url);
+ws.onopen = () => {
+simOn = false;
+document.getElementById('b-sim').classList.remove('active');
+document.getElementById('b-sim').textContent = 'Demo Traffic: OFF';
+document.getElementById('b-ws').classList.add('active');
+document.getElementById('b-ws').textContent = 'WS Connected';
 };
-
+ws.onmessage = ev => {
+// Matches ":Nick!user@host PRIVMSG Target :message"
+const m = ev.data.match(/^:([^!]+)!\S+\s+PRIVMSG\s+(\S+)\s+:(.+)/);
+if (!m) return;
+const [, sender, target, text] = m;
+if (target.startsWith('#')) {
+handleLobbyMessage(sender, text);
+} else {
+openPrivatePopup(sender, text);
+}
+};
+ws.onclose = () => {
+ws = null;
+document.getElementById('b-ws').classList.remove('active');
+document.getElementById('b-ws').textContent = 'Connect WS';
+};
+};
 document.getElementById('b-sim').onclick = e => {
-  simOn = !simOn;
-  e.target.classList.toggle('active', simOn);
-  e.target.textContent = `Demo Channel: ${simOn ? 'ON' : 'OFF'}`;
+simOn = !simOn;
+e.target.classList.toggle('active', simOn);
+e.target.textContent = Demo Traffic: ${simOn ? 'ON' : 'OFF'};
 };
-
 // Render Loop
 let t = 0;
 function draw() {
-  requestAnimationFrame(draw);
-  t += 0.05;
-  ctx.fillStyle = '#111317';
-  ctx.fillRect(0, 0, W, H);
-
-  const core = project(0, 0, 0);
-
-  // Concentric Shells
-  SHELLS.forEach(r => {
-    ctx.beginPath();
-    for (let i = 0; i <= 72; i++) {
-      const a = (i / 72) * Math.PI * 2;
-      const p = project(r * Math.cos(a), 0, r * Math.sin(a));
-      if (i === 0) ctx.moveTo(p.sx, p.sy); else ctx.lineTo(p.sx, p.sy);
-    }
-    ctx.strokeStyle = '#2b303a';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-  });
-
-  // Central Hub Core
-  ctx.beginPath();
-  ctx.arc(core.sx, core.sy, 4.5 * core.scale, 0, Math.PI * 2);
-  ctx.fillStyle = '#ff7a00';
-  ctx.fill();
-
-  // Orbiting IRC Users + Kinetic Shake
-  users.forEach(u => {
-    u.th += u.spd;
-    if (u.shake > 0.01) u.shake *= 0.90; else u.shake = 0;
-
-    const jitter = u.shake > 0 ? Math.sin(t * 18) * u.shake * 4.5 : 0;
-    const r = u.r + jitter;
-    const x = r * Math.cos(u.th) * Math.cos(u.ph);
-    const y = (r * Math.sin(u.ph) * 18) + (u.shake > 0 ? Math.cos(t * 22) * u.shake * 3.0 : 0);
-    const z = r * Math.sin(u.th) * Math.cos(u.ph);
-    const p = project(x, y, z);
-
-    // Subtle vector tether
-    ctx.beginPath();
-    ctx.moveTo(core.sx, core.sy);
-    ctx.lineTo(p.sx, p.sy);
-    ctx.strokeStyle = u.shake > 0.05 ? 'rgba(255, 122, 0, 0.45)' : 'rgba(148, 163, 184, 0.12)';
-    ctx.lineWidth = u.shake > 0.05 ? 1.2 : 0.6;
-    ctx.stroke();
-
-    // User Particle
-    const radius = (3.2 + u.shake * 3.2) * p.scale;
-    ctx.beginPath();
-    ctx.arc(p.sx, p.sy, Math.max(2, radius), 0, Math.PI * 2);
-    ctx.fillStyle = u.shake > 0.05 ? '#ff7a00' : (u.nick === 'Leashan' ? '#22c55e' : '#e2e8f0');
-    ctx.fill();
-
-    // Nickname Label
-    ctx.font = '10px monospace';
-    ctx.fillStyle = u.shake > 0.05 ? '#ff7a00' : '#94a3b8';
-    ctx.fillText(u.nick, p.sx + radius + 4, p.sy + 3);
-  });
+requestAnimationFrame(draw);
+t += 0.05;
+ctx.fillStyle = '#111317';
+ctx.fillRect(0, 0, W, H);
+const core = project(0, 0, 0);
+// Concentric #Lobby Shells
+SHELLS.forEach(r => {
+ctx.beginPath();
+for (let i = 0; i <= 72; i++) {
+const a = (i / 72) * Math.PI * 2;
+const p = project(r * Math.cos(a), 0, r * Math.sin(a));
+if (i === 0) ctx.moveTo(p.sx, p.sy); else ctx.lineTo(p.sx, p.sy);
+}
+ctx.strokeStyle = '#2b303a';
+ctx.lineWidth = 1;
+ctx.stroke();
+});
+// Central #Lobby Orb
+ctx.beginPath();
+ctx.arc(core.sx, core.sy, 6 * core.scale, 0, Math.PI * 2);
+ctx.fillStyle = '#ff7a00';
+ctx.fill();
+ctx.font = '10px monospace';
+ctx.fillStyle = '#ff7a00';
+ctx.fillText('#LOBBY', core.sx + 9, core.sy + 3);
+// Orbiting Users + Radial Shake
+users.forEach(u => {
+u.th += u.spd;
+if (u.shake > 0.01) u.shake *= 0.90; else u.shake = 0;
+const jitter = u.shake > 0 ? Math.sin(t * 18) * u.shake * 4.5 : 0;
+const r = u.r + jitter;
+const x = r * Math.cos(u.th) * Math.cos(u.ph);
+const y = (r * Math.sin(u.ph) * 18) + (u.shake > 0 ? Math.cos(t * 22) * u.shake * 3.0 : 0);
+const z = r * Math.sin(u.th) * Math.cos(u.ph);
+const p = project(x, y, z);
+u.screenX = p.sx;
+u.screenY = p.sy;
+u.screenR = (3.4 + u.shake * 3.2) * p.scale;
+// Tether back to #Lobby Orb
+ctx.beginPath();
+ctx.moveTo(core.sx, core.sy);
+ctx.lineTo(p.sx, p.sy);
+ctx.strokeStyle = u.shake > 0.05 ? 'rgba(255, 122, 0, 0.45)' : 'rgba(148, 163, 184, 0.12)';
+ctx.lineWidth = u.shake > 0.05 ? 1.2 : 0.6;
+ctx.stroke();
+// User Node
+ctx.beginPath();
+ctx.arc(p.sx, p.sy, Math.max(2.5, u.screenR), 0, Math.PI * 2);
+ctx.fillStyle = u.shake > 0.05 ? '#ff7a00' : (u.nick === MY_NICK ? '#22c55e' : '#e2e8f0');
+ctx.fill();
+// Nickname Label
+ctx.font = '10px monospace';
+ctx.fillStyle = u.shake > 0.05 ? '#ff7a00' : '#94a3b8';
+ctx.fillText(u.nick, p.sx + u.screenR + 4, p.sy + 3);
+});
+// Keep Hover Callout Locked to Moving Particle
+if (hoveredUser) {
+hoverBox.style.left = (hoveredUser.screenX + 14) + 'px';
+hoverBox.style.top = (hoveredUser.screenY - 18) + 'px';
+}
 }
 draw();
 </script>
