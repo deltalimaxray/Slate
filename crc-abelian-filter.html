@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tiered CRC (64/42/32/16) &amp; Abelian 1/4/8 Ball Classifier</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #111317; color: #f1f5f9; font-family: 'Segoe UI', Tahoma, monospace; overflow: hidden; user-select: none; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+
+  #hud { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; pointer-events: none; gap: 12px; z-index: 10; }
+  .panel { background: rgba(20, 22, 25, 0.94); border: 1px solid #2b303a; border-radius: 6px; padding: 12px; pointer-events: auto; font-size: 12px; }
+  h1 { font-size: 12px; color: #ff7a00; letter-spacing: 0.06em; margin-bottom: 8px; text-transform: uppercase; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+  input, button { background: #1a1d24; color: #f1f5f9; border: 1px solid #363c48; padding: 5px 9px; font-size: 11px; border-radius: 4px; font-family: inherit; }
+  button { cursor: pointer; }
+  button:hover { border-color: #ff7a00; color: #ff7a00; }
+  button.active { background: #ff7a00; border-color: #ff7a00; color: #111317; font-weight: bold; }
+  button.green { border-color: #22c55e; color: #22c55e; }
+  button.danger { border-color: #ef4444; color: #ef4444; }
+
+  .crc-grid { display: grid; grid-template-columns: 115px 1fr; gap: 4px 8px; font-size: 11px; margin-top: 6px; background: #0d0f12; padding: 8px; border-radius: 4px; border: 1px solid #232730; user-select: text; }
+  .crc-lbl { color: #94a3b8; }
+  .crc-val { color: #38bdf8; font-family: monospace; font-weight: bold; }
+
+  #bottom-bar { position: absolute; bottom: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; gap: 12px; pointer-events: none; z-index: 10; }
+  #audit-log { font-size: 10px; color: #cbd5e1; max-height: 76px; overflow-y: auto; line-height: 1.45; margin-top: 6px; background: #0d0f12; padding: 6px; border-radius: 4px; border: 1px solid #232730; }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div class="panel" style="width: 460px;">
+    <h1>Abelian Sandpile // 1, 4, and 8 Ball Vector Modes</h1>
+    <div class="row">
+      <button type="button" id="b-1" class="active">1 Ball (Single)</button>
+      <button type="button" id="b-4">4 Balls (Quad Topple)</button>
+      <button type="button" id="b-8">8 Balls (Octal Burst)</button>
+      <button type="button" id="b-junk" class="danger">Test Junk Payload</button>
+    </div>
+    <div style="display:flex; justify-content:space-between; margin-top:8px; font-size:11px;">
+      <span>Classification: <strong id="verdict-lbl" style="color:#22c55e;">LOGICAL SENTENCE</strong></span>
+      <span>Active Balls: <strong id="ball-count" style="color:#ff7a00;">1</strong> | Avalanches: <strong id="av-count" style="color:#22c55e;">0</strong></span>
+    </div>
+  </div>
+
+  <div class="panel" style="width: 350px;">
+    <h1>Tiered CRC Hash Digest (Max 450 Chars)</h1>
+    <div class="crc-grid">
+      <span class="crc-lbl">Server (CRC-64):</span><span class="crc-val" id="h-64">0000000000000000</span>
+      <span class="crc-lbl">Channel (CRC-42):</span><span class="crc-val" id="h-42" style="color:#ff7a00;">00000000000</span>
+      <span class="crc-lbl">Log (CRC-32):</span><span class="crc-val" id="h-32" style="color:#a855f7;">00000000</span>
+      <span class="crc-lbl">Private (CRC-16):</span><span class="crc-val" id="h-16" style="color:#22c55e;">0000</span>
+    </div>
+  </div>
+</div>
+
+<div id="bottom-bar">
+  <div class="panel" style="width: 460px;">
+    <h1>Public Channel Message (Up to 450 Chars -> CRC + Grain Route)</h1>
+    <div class="row">
+      <input type="text" id="msg-in" maxlength="450" aria-label="Channel message" placeholder="Type logical sentence or random junk (max 450 chars)..." style="flex:1;">
+      <button type="button" id="b-send" class="green">Hash &amp; Drop</button>
+    </div>
+  </div>
+
+  <div class="panel" style="width: 350px;">
+    <h1>Sentence vs. Junk Abelian Sink Log</h1>
+    <div id="audit-log">Ready — toggle 1, 4, or 8 balls or test a junk string to watch Abelian grain routing.</div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+let ballMode = 1;
+let avalancheTotal = 0;
+
+window.onresize = () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; };
+
+// =========================================================================
+// 1. REAL CRC-16, CRC-32, CRC-42, AND CRC-64 GENERATORS
+// =========================================================================
+function crc16(str) {
+  let crc = 0xFFFF;
+  for (let i = 0; i < str.length; i++) {
+    crc ^= str.charCodeAt(i);
+    for (let j = 0; j < 8; j++) {
+      crc = (crc & 1) ? ((crc >>> 1) ^ 0xA001) : (crc >>> 1);
+    }
+  }
+  return (crc & 0xFFFF).toString(16).toUpperCase().padStart(4, '0');
+}
+
+function crc32(str) {
+  let crc = 0xFFFFFFFF;
+  for (let i = 0; i < str.length; i++) {
+    crc ^= str.charCodeAt(i);
+    for (let j = 0; j < 8; j++) {
+      crc = (crc & 1) ? ((crc >>> 1) ^ 0xEDB88320) : (crc >>> 1);
+    }
+  }
+  return ((crc ^ 0xFFFFFFFF) >>> 0).toString(16).toUpperCase().padStart(8, '0');
+}
+
+function crc42(str) {
+  let crc = 0x3FFFFFFFFFFn;
+  const poly = 0x2A5A8E91B3Dn;
+  for (let i = 0; i < str.length; i++) {
+    crc ^= BigInt(str.charCodeAt(i));
+    for (let j = 0; j < 8; j++) {
+      crc = (crc & 1n) ? ((crc >> 1n) ^ poly) : (crc >> 1n);
+    }
+  }
+  return (crc & 0x3FFFFFFFFFFn).toString(16).toUpperCase().padStart(11, '0');
+}
+
+function crc64(str) {
+  let crc = 0xFFFFFFFFFFFFFFFFn;
+  const poly = 0xC96C5795D7870F42n;
+  for (let i = 0; i < str.length; i++) {
+    crc ^= BigInt(str.charCodeAt(i));
+    for (let j = 0; j < 8; j++) {
+      crc = (crc & 1n) ? ((crc >> 1n) ^ poly) : (crc >> 1n);
+    }
+  }
+  return ((crc ^ 0xFFFFFFFFFFFFFFFFn) & 0xFFFFFFFFFFFFFFFFn).toString(16).toUpperCase().padStart(16, '0');
+}
+
+// =========================================================================
+// 2. LOGICAL SENTENCE VS. JUNK CLASSIFIER (Entropy & Structure Gate)
+// =========================================================================
+function classifyMessage(text) {
+  const clean = text.trim();
+  if (!clean) return { isJunk: true, reason: 'Empty payload', score: 0 };
+
+  const words = clean.split(/\s+/);
+  const letters = clean.replace(/[^a-zA-Z]/g, '');
+  const vowels = clean.replace(/[^aeiouAEIOU]/g, '');
+  const symbols = clean.replace(/[a-zA-Z0-9\s.,!?'"-]/g, '');
+
+  const vowelRatio = letters.length > 0 ? (vowels.length / letters.length) : 0;
+  const symbolRatio = symbols.length / clean.length;
+  const maxWordLen = words.reduce((m, w) => Math.max(m, w.length), 0);
+
+  // Detect keyboard smash, excessive symbol noise, or non-lexical runs
+  if (symbolRatio > 0.25) return { isJunk: true, reason: 'High non-lexical symbol noise (' + Math.round(symbolRatio * 100) + '%)', score: 12 };
+  if (maxWordLen > 24 && words.length === 1) return { isJunk: true, reason: 'Unbroken token without word boundaries', score: 18 };
+  if (letters.length >= 6 && (vowelRatio < 0.14 || vowelRatio > 0.78)) {
+    return { isJunk: true, reason: 'Abnormal vowel ratio (' + Math.round(vowelRatio * 100) + '%) — likely random mash', score: 22 };
+  }
+
+  return { isJunk: false, reason: 'Valid lexical structure (' + words.length + ' words)', score: 94 };
+}
+
+// =========================================================================
+// 3. ABELIAN SANDPILE NODES & 1 / 4 / 8 VECTOR BALLS
+// =========================================================================
+const nodes = new Array(
+  { id: 'CRC_64_SRV',  rx: -0.32, ry: -0.22, grains: 2, color: '#38bdf8', flash: 0 },
+  { id: 'CRC_42_CHAN', rx:  0.00, ry: -0.26, grains: 3, color: '#ff7a00', flash: 0 },
+  { id: 'CRC_32_LOG',  rx:  0.32, ry: -0.22, grains: 1, color: '#a855f7', flash: 0 },
+  { id: 'CRC_16_PRIV', rx: -0.22, ry:  0.18, grains: 2, color: '#22c55e', flash: 0 },
+  { id: 'LEX_GATE',    rx:  0.00, ry:  0.02, grains: 3, color: '#f8fafc', flash: 0 },
+  { id: 'JUNK_SINK',   rx:  0.24, ry:  0.20, grains: 0, color: '#ef4444', flash: 0 }
+);
+
+const balls = new Array();
+
+function spawnBalls(count, isJunk, tagHash) {
+  balls.length = 0;
+  for (let i = 0; i < count; i++) {
+    const ang = (i / count) * Math.PI * 2 + 0.35;
+    const spd = 3.1 + (i % 3) * 0.45;
+    balls.push({
+      x: W * 0.5,
+      y: H * 0.52,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd,
+      isJunk: isJunk,
+      hash: tagHash,
+      trail: new Array()
+    });
+  }
+  document.getElementById('ball-count').textContent = count;
+}
+
+function logAudit(tag, msg) {
+  const box = document.getElementById('audit-log');
+  const div = document.createElement('div');
+  div.textContent = '[' + new Date().toISOString().slice(11, 19) + ' ' + tag + '] ' + msg;
+  box.appendChild(div);
+  while (box.children.length > 4) box.removeChild(box.firstChild);
+}
+
+function processMessage(text) {
+  const capped = text.slice(0, 450);
+  const h64 = crc64(capped);
+  const h42 = crc42(capped);
+  const h32 = crc32(capped);
+  const h16 = crc16(capped);
+
+  document.getElementById('h-64').textContent = h64;
+  document.getElementById('h-42').textContent = h42;
+  document.getElementById('h-32').textContent = h32;
+  document.getElementById('h-16').textContent = h16;
+
+  const check = classifyMessage(capped);
+  const verdictEl = document.getElementById('verdict-lbl');
+  if (check.isJunk) {
+    verdictEl.textContent = 'JUNK PAYLOAD -> DRAINED TO SINK';
+    verdictEl.style.color = '#ef4444';
+    nodes[5].grains = (nodes[5].grains + 1) % 4;
+    nodes[5].flash = 1.0;
+  } else {
+    verdictEl.textContent = 'LOGICAL SENTENCE -> ROUTED';
+    verdictEl.style.color = '#22c55e';
+    nodes[4].grains += 1;
+    nodes[4].flash = 1.0;
+
+}
+}
+processMessage('Abelian sandpile routes logical sentences cleanly across #computers.');
+draw();
+</script>
+</body>
+</html>
