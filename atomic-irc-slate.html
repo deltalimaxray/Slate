@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Atomic IRC 3D Slate — Spoken Nicks, Vector Bounce &amp; PM Log</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -19,7 +19,6 @@
   button:hover { border-color: #ff7a00; color: #ff7a00; }
   button.active { background: #ff7a00; border-color: #ff7a00; color: #111317; font-weight: bold; }
 
-  /* Floating Lobby Hover Callout over Spinning Particles */
   #lobby-hover {
     position: absolute; pointer-events: none;
     background: rgba(17, 19, 23, 0.95);
@@ -31,7 +30,6 @@
   #lobby-hover .lh-nick { color: #ff7a00; font-weight: bold; margin-bottom: 2px; }
   #lobby-hover .lh-msg { color: #e2e8f0; word-wrap: break-word; }
 
-  /* Spoken / Re-openable PM Chips & Reverse Tags */
   .chip {
     display: inline-flex; align-items: center; gap: 4px;
     background: #1a1d24; border: 1px solid #363c48; color: #e2e8f0;
@@ -41,11 +39,9 @@
   .chip.unread { border-color: #22c55e; background: rgba(34, 197, 94, 0.16); color: #22c55e; font-weight: bold; }
   .chip.tag-hit { border-color: #ff7a00; color: #ff7a00; background: rgba(255, 122, 0, 0.15); }
 
-  /* Bottom Bar: Lobby Input + Reverse Vector Hit Log */
   #bottom-bar { position: absolute; bottom: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; gap: 12px; pointer-events: none; z-index: 10; }
   #rev-log { font-size: 10px; color: #cbd5e1; max-height: 74px; overflow-y: auto; line-height: 1.45; margin-top: 6px; background: #0d0f12; padding: 6px; border-radius: 4px; border: 1px solid #232730; }
 
-  /* Private Message Diagnostic Popup Box */
   #pm-popup {
     position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
     width: 410px; background: rgba(16, 18, 22, 0.97);
@@ -71,12 +67,12 @@
 <div id="pm-popup">
   <div class="pm-head">
     <span class="pm-title" id="pm-title">PRIVATE DIAGNOSTIC // DIRECT QUERY</span>
-    <button id="pm-close" style="padding:2px 7px;">Close (Keep History)</button>
+    <button type="button" id="pm-close" style="padding:2px 7px;">Close (Keep History)</button>
   </div>
   <div id="pm-log"></div>
   <div class="row">
-    <input id="pm-in" placeholder="Reply privately (launches vector + logs PM)..." style="flex:1;" />
-    <button id="pm-send" style="border-color:#22c55e; color:#22c55e;">Send PM</button>
+    <input type="text" id="pm-in" aria-label="Private message input" placeholder="Reply privately (launches vector + logs PM)..." style="flex:1;">
+    <button type="button" id="pm-send" style="border-color:#22c55e; color:#22c55e;">Send PM</button>
   </div>
 </div>
 
@@ -84,9 +80,9 @@
   <div class="panel" style="width: 390px;">
     <h1>Atomic IRC // Spoken Nicks &amp; Vector Bounce</h1>
     <div class="row">
-      <button id="b-sim" class="active">AI &amp; Circular Sim: ON</button>
-      <button id="b-launch">Launch Ball (+Vector)</button>
-      <button id="b-ws">Socket (8765)</button>
+      <button type="button" id="b-sim" class="active">AI &amp; Circular Sim: ON</button>
+      <button type="button" id="b-launch">Launch Ball (+Vector)</button>
+      <button type="button" id="b-ws">Socket (8765)</button>
     </div>
     <div style="display:flex; justify-content:space-between; margin-top:8px; font-size:12px;">
       <span>Vector Bounce Score: <strong id="score-val" style="color:#ff7a00;">0</strong></span>
@@ -109,15 +105,15 @@
   <div class="panel" style="width: 390px;">
     <h1>Talk to AI &amp; #Lobby (Launches Render Vector)</h1>
     <div class="row">
-      <input id="msg-in" placeholder="Say something in #lobby to shake &amp; launch ball..." style="flex:1;" />
-      <button id="b-send">Send</button>
+      <input type="text" id="msg-in" aria-label="Lobby message input" placeholder="Say something in #lobby to shake &amp; launch ball..." style="flex:1;">
+      <button type="button" id="b-send">Send</button>
     </div>
   </div>
 
   <div class="panel" style="width: 315px;">
     <h1>Reverse Vector Conversation Log</h1>
     <div class="row">
-      <input id="rev-in" placeholder="Reverse search keyword or click #tag..." style="flex:1;" />
+      <input type="text" id="rev-in" aria-label="Reverse search input" placeholder="Reverse search keyword or click #tag..." style="flex:1;">
     </div>
     <div id="rev-log">Hover a spoken particle for #lobby, or bounce vectors to index conversation points.</div>
   </div>
@@ -194,6 +190,7 @@ function updateTopDocks() {
       spokenCount++;
       if (u.nick !== MY_NICK) {
         const btn = document.createElement('button');
+        btn.type = 'button';
         btn.className = 'chip' + (unreadPm.has(u.nick) ? ' unread' : '');
         btn.textContent = (unreadPm.has(u.nick) ? '● PM: ' : 'PM: ') + u.nick;
         btn.onclick = () => openPrivatePopup(u.nick);
@@ -242,7 +239,7 @@ function renderReverseLog(query) {
 activeTag = query.trim().toLowerCase();
 const box = document.getElementById('rev-log');
 if (!activeTag) {
-box.innerHTML = 'Reverse filter cleared — all vector trails active.';
+box.textContent = 'Reverse filter cleared — all vector trails active.';
 return;
 }
 const hits = new Array();
@@ -252,23 +249,22 @@ for (let i = 0; i < list.length; i++) hits.push(list[i]);
 }
 });
 if (hits.length === 0) {
-box.innerHTML = 'No vector points indexed for "' + activeTag + '".';
+box.textContent = 'No vector points indexed for "' + activeTag + '".';
 return;
 }
 box.innerHTML = '';
 const tail = hits.slice(-4);
 for (let i = 0; i < tail.length; i++) {
 const h = tail[i];
-box.innerHTML += '[' + h.ts + ' ' + h.note + '] ' + h.actor + ': ' + h.text + '';
+const line = document.createElement('div');
+line.textContent = '[' + h.ts + ' ' + h.note + '] ' + h.actor + ': ' + h.text;
+box.appendChild(line);
 }
 }
 document.getElementById('rev-in').oninput = e => {
 renderReverseLog(e.target.value);
 updateTopDocks();
 };
-// =========================================================================
-// PINBALL VECTOR LAUNCHER (3D Orbital Plane Bounce)
-// =========================================================================
 function launchVectorBall(actor, tag, text, aimAngle = null) {
 const ang = aimAngle !== null ? aimAngle : (Math.random() * Math.PI * 2);
 const spd = 2.1 + Math.random() * 1.1;
@@ -284,9 +280,6 @@ trail: new Array()
 });
 if (balls.length > 16) balls.shift();
 }
-// =========================================================================
-// UNIFIED IRC BUS: Spoken Nicks + Re-openable PMs + Vector Launch
-// =========================================================================
 const IRC_BUS = {
 ws: null,
 simOn: true,
@@ -296,7 +289,7 @@ if (!m) return;
 const sender = m[1], target = m[2], text = m[3];
 const u = ensureUser(sender);
 u.shake = 1.0;
-const firstWord = text.split(/\s+/).replace(/[^a-zA-Z0-9_-]/g, '') || sender;
+const firstWord = text.split(/\s+/)[0].replace(/[^a-zA-Z0-9_-]/g, '') || sender;
 launchVectorBall(sender, firstWord, text);
 indexReversePoint(sender, firstWord, text, target.startsWith('#') ? '#LOBBY' : 'PM');
 if (target.startsWith('#')) {
@@ -338,8 +331,15 @@ const lines = pmHistory.get(peerNick) || new Array();
 pmLog.innerHTML = '';
 for (let i = 0; i < lines.length; i++) {
 const item = lines[i];
-const color = item.author === MY_NICK ? '#ff7a00' : '#22c55e';
-pmLog.innerHTML += '<' + item.author + '> ' + item.text + '';
+const div = document.createElement('div');
+div.className = 'pm-line';
+const span = document.createElement('span');
+span.style.color = item.author === MY_NICK ? '#ff7a00' : '#22c55e';
+span.style.fontWeight = 'bold';
+span.textContent = '<' + item.author + '> ';
+div.appendChild(span);
+div.appendChild(document.createTextNode(item.text));
+pmLog.appendChild(div);
 }
 pmLog.scrollTop = pmLog.scrollHeight;
 }
@@ -370,7 +370,6 @@ inp.value = '';
 }
 document.getElementById('pm-send').onclick = sendPm;
 document.getElementById('pm-in').onkeydown = e => { if (e.key === 'Enter') sendPm(); };
-// Hover & Click over Orbiting Particles
 const hoverBox = document.getElementById('lobby-hover');
 function checkHover(mx, my) {
 let found = null;
@@ -393,9 +392,6 @@ if (hoveredUser && hoveredUser.hasSpoken && hoveredUser.nick !== MY_NICK) {
 openPrivatePopup(hoveredUser.nick);
 }
 };
-// =========================================================================
-// CIRCULAR JSON + YOU & AI CONVERSATION SIMULATOR
-// =========================================================================
 function triggerSimulatedAiReply(userText, isPrivate) {
 const lower = userText.toLowerCase();
 let reply = 'Vector logged, ' + MY_NICK + ' — watch the ball bounce across the spoken nodes.';
@@ -434,9 +430,8 @@ setInterval(() => {
 if (!IRC_BUS.simOn) return;
 const item = CIRCULAR_FEED[feedCursor % CIRCULAR_FEED.length];
 feedCursor++;
-IRC_BUS.ingest(':' + item + '!sim@ring PRIVMSG #lobby :' + item);
+IRC_BUS.ingest(':' + item[0] + '!sim@ring PRIVMSG #lobby :' + item[1]);
 }, 5500);
-// UI Controls
 function sendLobby() {
 const inp = document.getElementById('msg-in');
 const txt = inp.value.trim();
@@ -470,9 +465,6 @@ document.getElementById('b-ws').classList.remove('active');
 document.getElementById('b-ws').textContent = 'Socket (8765)';
 };
 };
-// =========================================================================
-// 3D RENDER LOOP: Concentric Shells + Spoken Users + Pinball Vectors
-// =========================================================================
 let t = 0;
 function draw() {
 requestAnimationFrame(draw);
@@ -499,7 +491,6 @@ ctx.fill();
 ctx.font = '10px monospace';
 ctx.fillStyle = '#ff7a00';
 ctx.fillText('#LOBBY', core.sx + 9, core.sy + 3);
-// Update & Draw Orbiting Users
 users.forEach(u => {
 u.th += u.spd;
 if (u.shake > 0.01) u.shake *= 0.90; else u.shake = 0;
@@ -530,7 +521,6 @@ ctx.fillStyle = u.shake > 0.05 ? '#ff7a00' : '#cbd5e1';
 ctx.fillText(u.nick, p.sx + u.screenR + 4, p.sy + 3);
 }
 });
-// Update & Draw Pinball Vectors bouncing off Orbital Users & Outer Rim
 const maxR = SHELL_RADII[SHELL_RADII.length - 1] + 10;
 for (let i = balls.length - 1; i >= 0; i--) {
 const b = balls[i];
