@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Double Dragons 3D Slate — Dual Core Vector Orbit</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #111317; color: #f1f5f9; font-family: 'Segoe UI', Tahoma, monospace; overflow: hidden; user-select: none; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+
+  #hud { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; pointer-events: none; gap: 12px; z-index: 10; }
+  .panel { background: rgba(20, 22, 25, 0.93); border: 1px solid #2b303a; border-radius: 6px; padding: 12px; pointer-events: auto; font-size: 12px; }
+  h1 { font-size: 12px; color: #ff7a00; letter-spacing: 0.06em; margin-bottom: 8px; text-transform: uppercase; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+  input, button { background: #1a1d24; color: #f1f5f9; border: 1px solid #363c48; padding: 5px 9px; font-size: 11px; border-radius: 4px; font-family: inherit; }
+  button { cursor: pointer; }
+  button:hover { border-color: #ff7a00; color: #ff7a00; }
+  button.active { background: #ff7a00; border-color: #ff7a00; color: #111317; font-weight: bold; }
+
+  #lobby-hover {
+    position: absolute; pointer-events: none;
+    background: rgba(17, 19, 23, 0.95);
+    border: 1px solid #ff7a00; border-left: 3px solid #ff7a00;
+    border-radius: 4px; padding: 6px 10px; font-size: 11px;
+    max-width: 270px; display: none; z-index: 15;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+  }
+  #lobby-hover .lh-nick { color: #ff7a00; font-weight: bold; margin-bottom: 2px; }
+  #lobby-hover .lh-msg { color: #e2e8f0; word-wrap: break-word; }
+
+  .chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    background: #1a1d24; border: 1px solid #363c48; color: #e2e8f0;
+    padding: 3px 7px; border-radius: 4px; font-size: 10px; cursor: pointer; margin: 3px 3px 0 0;
+  }
+  .chip:hover { border-color: #22c55e; color: #22c55e; }
+  .chip.unread { border-color: #22c55e; background: rgba(34, 197, 94, 0.16); color: #22c55e; font-weight: bold; }
+  .chip.tag-hit { border-color: #ff7a00; color: #ff7a00; background: rgba(255, 122, 0, 0.15); }
+
+  #bottom-bar { position: absolute; bottom: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; gap: 12px; pointer-events: none; z-index: 10; }
+  #rev-log { font-size: 10px; color: #cbd5e1; max-height: 74px; overflow-y: auto; line-height: 1.45; margin-top: 6px; background: #0d0f12; padding: 6px; border-radius: 4px; border: 1px solid #232730; }
+
+  #pm-popup {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 410px; background: rgba(16, 18, 22, 0.97);
+    border: 1px solid #22c55e; border-top: 3px solid #22c55e;
+    border-radius: 6px; padding: 14px; z-index: 30; display: none;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.85);
+  }
+  .pm-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; border-bottom: 1px solid #2b303a; padding-bottom: 6px; }
+  .pm-title { color: #22c55e; font-weight: bold; font-size: 12px; letter-spacing: 0.05em; }
+  #pm-log { max-height: 180px; overflow-y: auto; font-size: 11px; line-height: 1.5; margin-bottom: 10px; background: #0d0f12; padding: 8px; border-radius: 4px; border: 1px solid #232730; user-select: text; }
+  .pm-line { margin-bottom: 4px; }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<div id="lobby-hover">
+  <div class="lh-nick" id="lh-nick"></div>
+  <div class="lh-msg" id="lh-msg"></div>
+</div>
+
+<div id="pm-popup">
+  <div class="pm-head">
+    <span class="pm-title" id="pm-title">PRIVATE DIAGNOSTIC // DIRECT QUERY</span>
+    <button type="button" id="pm-close" style="padding:2px 7px;">Close (Keep History)</button>
+  </div>
+  <div id="pm-log"></div>
+  <div class="row">
+    <input type="text" id="pm-in" aria-label="Private message input" placeholder="Reply privately (launches cross-dragon vector)..." style="flex:1;">
+    <button type="button" id="pm-send" style="border-color:#22c55e; color:#22c55e;">Send PM</button>
+  </div>
+</div>
+
+<div id="hud">
+  <div class="panel" style="width: 405px;">
+    <h1>Double Dragons // Twin-Vortex Orbit Slate</h1>
+    <div class="row">
+      <button type="button" id="b-sim" class="active">Twin Dragon Sim: ON</button>
+      <button type="button" id="b-launch">Launch Dual Vector</button>
+      <button type="button" id="b-ws">Socket (8765)</button>
+    </div>
+    <div style="display:flex; justify-content:space-between; margin-top:8px; font-size:12px;">
+      <span>Dragon Vector Score: <strong id="score-val" style="color:#ff7a00;">0</strong></span>
+      <span>Spoken Nicks: <strong id="u-count" style="color:#22c55e;">0</strong></span>
+    </div>
+  </div>
+
+  <div class="panel" style="width: 315px;">
+    <h1>Spoken Nicks (PM) &amp; Reverse Tags</h1>
+    <div id="pm-dock" class="row"></div>
+    <div id="tag-dock" class="row" style="margin-top:4px; border-top:1px solid #2b303a; padding-top:4px;"></div>
+    <div style="color:#94a3b8; font-size:10px; margin-top:6px; line-height:1.35;">
+      • Orange Dragon (#ALPHA) &amp; Green Dragon (#OMEGA) counter-rotate<br>
+      • Click spoken particle or chip to open/re-open PM
+    </div>
+  </div>
+</div>
+
+<div id="bottom-bar">
+  <div class="panel" style="width: 405px;">
+    <h1>Broadcast Across Double Dragons</h1>
+    <div class="row">
+      <input type="text" id="msg-in" aria-label="Channel message input" placeholder="Speak to shake node &amp; fire twin vectors..." style="flex:1;">
+      <button type="button" id="b-send">Send</button>
+    </div>
+  </div>
+
+  <div class="panel" style="width: 315px;">
+    <h1>Reverse Vector Conversation Log</h1>
+    <div class="row">
+      <input type="text" id="rev-in" aria-label="Reverse search input" placeholder="Reverse search keyword or click #tag..." style="flex:1;">
+    </div>
+    <div id="rev-log">Hover a spoken particle for last line, or bounce vectors between dragons.</div>
+  </div>
+</div>
+
+<script>
+const MY_NICK = 'Leashan';
+const AI_NICK = 'Google_AI';
+const DRAGON_SHELLS = new Array(24, 44, 66);
+const SHELL_POINTS = new Array(15, 30, 50);
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+let rotY = 0.25, rotX = 0.56, zoom = 2.05, dragging = false, lx = 0, ly = 0;
+let hoveredUser = null, activePmTarget = null, activeTag = '';
+let totalScore = 0;
+
+window.onresize = () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; };
+canvas.onmousedown = e => { dragging = true; lx = e.clientX; ly = e.clientY; };
+window.onmouseup = () => dragging = false;
+window.onmousemove = e => {
+  if (dragging) {
+    rotY += (e.clientX - lx) * 0.006;
+    rotX = Math.max(-1.3, Math.min(1.3, rotX + (e.clientY - ly) * 0.006));
+    lx = e.clientX; ly = e.clientY;
+  }
+  checkHover(e.clientX, e.clientY);
+};
+canvas.onwheel = e => zoom = Math.max(0.9, Math.min(5.5, zoom - e.deltaY * 0.0015));
+
+function project(x, y, z) {
+  const cy = Math.cos(rotY), sy = Math.sin(rotY);
+  const cx = Math.cos(rotX), sx = Math.sin(rotX);
+  const x1 = x * cy - z * sy, z1 = z * cy + x * sy;
+  const y2 = y * cx - z1 * sx, z2 = z1 * cx + y * sx;
+  const fov = 420 * zoom, scale = fov / (fov + z2 + 240);
+  return { sx: W / 2 + x1 * scale, sy: H / 2 + y2 * scale, scale: scale };
+}
+
+const users = new Map();
+const pmHistory = new Map();
+const unreadPm = new Set();
+const reverseIndex = new Map();
+const balls = new Array();
+
+// Binary Dragon Cores (0 = Orange Alpha, 1 = Emerald Omega)
+const dragons = new Array(
+  { id: 0, name: '#ALPHA', color: '#ff7a00', x: -64, z: 0, trail: new Array() },
+  { id: 1, name: '#OMEGA', color: '#22c55e', x: 64, z: 0, trail: new Array() }
+);
+
+function ensureUser(nick, dragonId = null, shellIdx = null) {
+  if (users.has(nick)) return users.get(nick);
+  const dId = dragonId !== null ? dragonId : (users.size % 2);
+  const sIdx = shellIdx !== null ? shellIdx : (users.size % DRAGON_SHELLS.length);
+  const spinDir = dId === 0 ? 1 : -1;
+  const u = {
+    nick: nick,
+    dragonId: dId,
+    shellIdx: sIdx,
+    hasSpoken: false,
+    r: DRAGON_SHELLS[sIdx],
+    th: Math.random() * Math.PI * 2,
+    ph: (Math.random() - 0.5) * 0.35,
+    spd: (0.006 + Math.random() * 0.005) * spinDir,
+    shake: 0,
+    lastLobbyMsg: '',
+    worldX: 0, worldZ: 0,
+    screenX: 0, screenY: 0, screenR: 5
+  };
+  users.set(nick, u);
+  return u;
+}
+
+function updateTopDocks() {
+  let spokenCount = 0;
+  const pmDock = document.getElementById('pm-dock');
+  pmDock.innerHTML = '';
+  users.forEach(u => {
+    if (u.hasSpoken) {
+      spokenCount++;
+      if (u.nick !== MY_NICK) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip' + (unreadPm.has(u.nick) ? ' unread' : '');
+        btn.textContent = (unreadPm.has(u.nick) ? '● PM: ' : 'PM: ') + u.nick;
+        btn.onclick = () => openPrivatePopup(u.nick);
+        pmDock.appendChild(btn);
+      }
+    }
+  });
+  document.getElementById('u-count').textContent = spokenCount;
+
+  const tagDock = document.getElementById('tag-dock');
+  tagDock.innerHTML = '';
+  let shown = 0;
+  reverseIndex.forEach((list, tag) => {
+    if (shown >= 7) return;
+    shown++;
+    const sp = document.createElement('span');
+    sp.className = 'chip' + (activeTag === tag ? ' tag-hit' : '');
+    sp.textContent = '#' + tag + ' (' + list.length + ')';
+    sp.onclick = () => {
+      activeTag = (activeTag === tag) ? '' : tag;
+      document.getElementById('rev-in').value = activeTag;
+      renderReverseLog(activeTag);
+      updateTopDocks();
+    };
+    tagDock.appendChild(sp);
+  });
+}
+
+function indexReversePoint(actor, tag, text, sourceNote) {
+  const cleanTag = (tag || 'dragon').toLowerCase();
+  if (!reverseIndex.has(cleanTag)) reverseIndex.set(cleanTag, new Array());
+const bucket = reverseIndex.get(cleanTag);
+bucket.push({
+ts: new Date().toISOString().slice(11, 19),
+actor: actor,
+tag: cleanTag,
+text: text,
+note: sourceNote
+});
+if (bucket.length > 10) bucket.shift();
+updateTopDocks();
+if (activeTag) renderReverseLog(activeTag);
+}
+function renderReverseLog(query) {
+activeTag = query.trim().toLowerCase();
+const box = document.getElementById('rev-log');
+if (!activeTag) {
+box.textContent = 'Reverse filter cleared — all twin-dragon vector trails active.';
+return;
+}
+const hits = new Array();
+reverseIndex.forEach((list, k) => {
+if (k.indexOf(activeTag) !== -1) {
+for (let i = 0; i < list.length; i++) hits.push(list[i]);
+}
+});
+if (hits.length === 0) {
+box.textContent = 'No vector points indexed for "' + activeTag + '".';
+return;
+}
+box.innerHTML = '';
+const tail = hits.slice(-4);
+for (let i = 0; i < tail.length; i++) {
+const h = tail[i];
+const line = document.createElement('div');
+line.textContent = '[' + h.ts + ' ' + h.note + '] ' + h.actor + ': ' + h.text;
+box.appendChild(line);
+}
+}
+document.getElementById('rev-in').oninput = e => {
+renderReverseLog(e.target.value);
+updateTopDocks();
+};
+function launchDragonBall(originDragonId, actor, tag, text) {
+const origin = dragons[originDragonId % 2];
+const target = dragons[(originDragonId + 1) % 2];
+// Aim roughly toward the opposing dragon vortex with slight spread
+const baseAng = Math.atan2(target.z - origin.z, target.x - origin.x);
+const ang = baseAng + (Math.random() - 0.5) * 0.95;
+const spd = 2.4 + Math.random() * 1.1;
+balls.push({
+x: origin.x,
+z: origin.z,
+vx: Math.cos(ang) * spd,
+vz: Math.sin(ang) * spd,
+originDragon: originDragonId,
+crossedBridge: false,
+life: 260,
+actor: actor,
+tag: tag,
+text: text,
+trail: new Array()
+});
+if (balls.length > 18) balls.shift();
+}
+const IRC_BUS = {
+ws: null,
+simOn: true,
+ingest(rawLine) {
+const m = rawLine.match(/^:([^!]+)!\S+\s+PRIVMSG\s+(\S+)\s+:(.+)/);
+if (!m) return;
+const sender = m[1], target = m[2], text = m[3];
+const u = ensureUser(sender);
+u.shake = 1.0;
+const words = text.split(/\s+/);
+const firstWord = (words[0] || sender).replace(/[^a-zA-Z0-9_-]/g, '') || sender;
+launchDragonBall(u.dragonId, sender, firstWord, text);
+indexReversePoint(sender, firstWord, text, dragons[u.dragonId].name);
+if (target.startsWith('#')) {
+u.hasSpoken = true;
+u.lastLobbyMsg = text;
+updateTopDocks();
+} else {
+appendPmRecord(sender, sender, text);
+if (activePmTarget === sender) {
+renderPmLog(sender);
+} else {
+unreadPm.add(sender);
+updateTopDocks();
+}
+}
+},
+send(target, text) {
+if (target.startsWith('#')) {
+this.ingest(':' + MY_NICK + '!local@slate PRIVMSG ' + target + ' :' + text);
+if (this.simOn) triggerSimulatedAiReply(text, false);
+} else {
+appendPmRecord(target, MY_NICK, text);
+renderPmLog(target);
+launchDragonBall(0, MY_NICK, 'pm', text);
+if (this.simOn && target === AI_NICK) triggerSimulatedAiReply(text, true);
+}
+if (this.ws && this.ws.readyState === 1) {
+this.ws.send('PRIVMSG ' + target + ' :' + text);
+}
+}
+};
+function appendPmRecord(peerNick, author, text) {
+if (!pmHistory.has(peerNick)) pmHistory.set(peerNick, new Array());
+pmHistory.get(peerNick).push({ author: author, text: text });
+}
+function renderPmLog(peerNick) {
+const pmLog = document.getElementById('pm-log');
+const lines = pmHistory.get(peerNick) || new Array();
+pmLog.innerHTML = '';
+for (let i = 0; i < lines.length; i++) {
+const item = lines[i];
+const div = document.createElement('div');
+div.className = 'pm-line';
+const span = document.createElement('span');
+span.style.color = item.author === MY_NICK ? '#ff7a00' : '#22c55e';
+span.style.fontWeight = 'bold';
+span.textContent = '<' + item.author + '> ';
+div.appendChild(span);
+div.appendChild(document.createTextNode(item.text));
+pmLog.appendChild(div);
+}
+pmLog.scrollTop = pmLog.scrollHeight;
+}
+function openPrivatePopup(nick) {
+const u = ensureUser(nick);
+if (!u.hasSpoken && nick !== AI_NICK) return;
+activePmTarget = nick;
+unreadPm.delete(nick);
+updateTopDocks();
+document.getElementById('pm-title').textContent = 'PRIVATE QUERY // <' + nick + '>';
+if (!pmHistory.has(nick)) {
+appendPmRecord(nick, 'SYSTEM', 'Private session opened with ' + nick + '. Close anytime to keep history.');
+}
+renderPmLog(nick);
+document.getElementById('pm-popup').style.display = 'block';
+document.getElementById('pm-in').focus();
+}
+document.getElementById('pm-close').onclick = () => {
+document.getElementById('pm-popup').style.display = 'none';
+activePmTarget = null;
+};
+function sendPm() {
+const inp = document.getElementById('pm-in');
+const txt = inp.value.trim();
+if (!txt || !activePmTarget) return;
+IRC_BUS.send(activePmTarget, txt);
+inp.value = '';
+}
+document.getElementById('pm-send').onclick = sendPm;
+document.getElementById('pm-in').onkeydown = e => { if (e.key === 'Enter') sendPm(); };
+const hoverBox = document.getElementById('lobby-hover');
+function checkHover(mx, my) {
+let found = null;
+users.forEach(u => {
+if (u.hasSpoken && Math.hypot(mx - u.screenX, my - u.screenY) <= u.screenR + 9) found = u;
+});
+hoveredUser = found;
+if (found) {
+document.getElementById('lh-nick').textContent = '<' + found.nick + '> @ ' + dragons[found.dragonId].name + ' (Click for PM)';
+document.getElementById('lh-msg').textContent = found.lastLobbyMsg;
+hoverBox.style.display = 'block';
+canvas.style.cursor = 'pointer';
+} else {
+hoverBox.style.display = 'none';
+canvas.style.cursor = dragging ? 'grabbing' : 'default';
+}
+}
+canvas.onclick = () => {
+if (hoveredUser && hoveredUser.hasSpoken && hoveredUser.nick !== MY_NICK) {
+openPrivatePopup(hoveredUser.nick);
+}
+};
+function triggerSimulatedAiReply(userText, isPrivate) {
+const lower = userText.toLowerCase();
+let reply = 'Cross-dragon vector fired from #OMEGA — watch for 2x bridge bounces!';
+if (lower.indexOf('dragon') !== -1 || lower.indexOf('twin') !== -1) {
+reply = 'Twin vortices synchronized! #ALPHA and #OMEGA are exchanging vectors.';
+} else if (lower.indexOf('pm') !== -1 || lower.indexOf('private') !== -1) {
+reply = 'Private query active — click Google_AI or the green PM chip to continue.';
+}
+setTimeout(() => {
+if (isPrivate) {
+IRC_BUS.ingest(':' + AI_NICK + '!ai@sim PRIVMSG ' + MY_NICK + ' :' + reply);
+} else {
+IRC_BUS.ingest(':' + AI_NICK + '!ai@sim PRIVMSG #lobby :' + reply);
+}
+}, 550);
+}
+// Seed Binary Dragon Users
+ensureUser(MY_NICK, 0, 0);
+ensureUser(AI_NICK, 1, 0);
+const alphaPeers = new Array('Kusanagi', 'ZeroCool', 'AcidBurn');
+const omegaPeers = new Array('Trinity', 'Neo', 'Morpheus');
+for (let i = 0; i < alphaPeers.length; i++) ensureUser(alphaPeers[i], 0, (i + 1) % 3);
+for (let i = 0; i < omegaPeers.length; i++) ensureUser(omegaPeers[i], 1, (i + 1) % 3);
+setTimeout(() => {
+IRC_BUS.ingest(':' + MY_NICK + '!local@slate PRIVMSG #lobby :#ALPHA Dragon online — launching vectors toward #OMEGA.');
+IRC_BUS.ingest(':' + AI_NICK + '!ai@sim PRIVMSG #lobby :#OMEGA Dragon locked — counter-rotating shells active!');
+}, 300);
+const CIRCULAR_FEED = new Array(
+new Array('Kusanagi', 'Vector crossed from #ALPHA into #OMEGA for 2x multiplier.'),
+new Array('Trinity', 'Counter-spin stabilizing figure-eight wake.'),
+new Array('ZeroCool', 'Hover any spoken node to inspect channel feed.')
+);
+let feedCursor = 0;
+setInterval(() => {
+if (!IRC_BUS.simOn) return;
+const item = CIRCULAR_FEED[feedCursor % CIRCULAR_FEED.length];
+feedCursor++;
+IRC_BUS.ingest(':' + item[0] + '!sim@dragon PRIVMSG #lobby :' + item[1]);
+}, 4800);
+function sendLobby() {
+const inp = document.getElementById('msg-in');
+const txt = inp.value.trim();
+if (!txt) return;
+IRC_BUS.send('#lobby', txt);
+inp.value = '';
+}
+document.getElementById('b-send').onclick = sendLobby;
+document.getElementById('msg-in').onkeydown = e => { if (e.key === 'Enter') sendLobby(); };
+document.getElementById('b-launch').onclick = () => {
+launchDragonBall(0, MY_NICK, 'alpha', 'Alpha Dragon vector shot');
+launchDragonBall(1, AI_NICK, 'omega', 'Omega Dragon counter-shot');
+indexReversePoint(MY_NICK, 'dragons', 'Dual dragon vector volley launched', 'TWIN');
+};
+document.getElementById('b-sim').onclick = e => {
+IRC_BUS.simOn = !IRC_BUS.simOn;
+e.target.classList.toggle('active', IRC_BUS.simOn);
+e.target.textContent = 'Twin Dragon Sim: ' + (IRC_BUS.simOn ? 'ON' : 'OFF');
+};
+document.getElementById('b-ws').onclick = () => {
+if (IRC_BUS.ws) { IRC_BUS.ws.close(); return; }
+const sock = new WebSocket('ws://127.0.0.1:8765');
+IRC_BUS.ws = sock;
+sock.onopen = () => {
+document.getElementById('b-ws').classList.add('active');
+document.getElementById('b-ws').textContent = 'Socket Connected';
+};
+sock.onmessage = ev => IRC_BUS.ingest(ev.data);
+sock.onclose = () => {
+IRC_BUS.ws = null;
+document.getElementById('b-ws').classList.remove('active');
+document.getElementById('b-ws').textContent = 'Socket (8765)';
+};
+};
+let t = 0;
+function draw() {
+requestAnimationFrame(draw);
+t += 0.018;
+ctx.fillStyle = '#111317';
+ctx.fillRect(0, 0, W, H);
+// Orbit the two Dragon Cores around the shared barycenter (Double Dragon dance)
+const sep = 66;
+dragons[0].x = Math.cos(t) * sep;
+dragons[0].z = Math.sin(t) * sep;
+dragons[1].x = Math.cos(t + Math.PI) * sep;
+dragons[1].z = Math.sin(t + Math.PI) * sep;
+// Draw Dragon Core Ribbon Wakes + Concentric Shells around each Dragon
+for (let d = 0; d < dragons.length; d++) {
+const dg = dragons[d];
+dg.trail.push({ x: dg.x, z: dg.z });
+if (dg.trail.length > 42) dg.trail.shift();
+if (dg.trail.length > 1) {
+ctx.beginPath();
+for (let k = 0; k < dg.trail.length; k++) {
+const pt = project(dg.trail[k].x, 0, dg.trail[k].z);
+if (k === 0) ctx.moveTo(pt.sx, pt.sy); else ctx.lineTo(pt.sx, pt.sy);
+}
+ctx.strokeStyle = d === 0 ? 'rgba(255, 122, 0, 0.35)' : 'rgba(34, 197, 94, 0.35)';
+ctx.lineWidth = 2.0;
+ctx.stroke();
+}
+for (let s = 0; s < DRAGON_SHELLS.length; s++) {
+const r = DRAGON_SHELLS[s];
+ctx.beginPath();
+for (let i = 0; i <= 54; i++) {
+const a = (i / 54) * Math.PI * 2;
+const p = project(dg.x + r * Math.cos(a), 0, dg.z + r * Math.sin(a));
+if (i === 0) ctx.moveTo(p.sx, p.sy); else ctx.lineTo(p.sx, p.sy);
+}
+ctx.strokeStyle = d === 0 ? 'rgba(255, 122, 0, 0.18)' : 'rgba(34, 197, 94, 0.18)';
+ctx.lineWidth = 1;
+ctx.stroke();
+}
+const coreP = project(dg.x, 0, dg.z);
+ctx.beginPath();
+ctx.arc(coreP.sx, coreP.sy, 6 * coreP.scale, 0, Math.PI * 2);
+ctx.fillStyle = dg.color;
+ctx.fill();
+ctx.font = '10px monospace';
+ctx.fillStyle = dg.color;
+ctx.fillText(dg.name, coreP.sx + 8, coreP.sy + 3);
+}
+// Update & Draw Users orbiting their assigned Dragon Core
+users.forEach(u => {
+const dg = dragons[u.dragonId];
+u.th += u.spd;
+if (u.shake > 0.01) u.shake *= 0.90; else u.shake = 0;
+const jitter = u.shake > 0 ? Math.sin(t * 95) * u.shake * 4.5 : 0;
+const r = u.r + jitter;
+u.worldX = dg.x + r * Math.cos(u.th);
+u.worldZ = dg.z + r * Math.sin(u.th);
+const y = (r * Math.sin(u.ph) * 14) + (u.shake > 0 ? Math.cos(t * 110) * u.shake * 2.5 : 0);
+const p = project(u.worldX, y, u.worldZ);
+const coreP = project(dg.x, 0, dg.z);
+u.screenX = p.sx;
+u.screenY = p.sy;
+u.screenR = (u.hasSpoken ? (3.6 + u.shake * 3.2) : 2.2) * p.scale;
+if (u.hasSpoken) {
+ctx.beginPath();
+ctx.moveTo(coreP.sx, coreP.sy);
+ctx.lineTo(p.sx, p.sy);
+ctx.strokeStyle = u.shake > 0.05 ? dg.color : 'rgba(148, 163, 184, 0.16)';
+ctx.lineWidth = u.shake > 0.05 ? 1.2 : 0.6;
+ctx.stroke();
+}
+ctx.beginPath();
+ctx.arc(p.sx, p.sy, Math.max(2, u.screenR), 0, Math.PI * 2);
+ctx.fillStyle = !u.hasSpoken ? '#334155' : (u.shake > 0.05 ? dg.color : '#e2e8f0');
+ctx.fill();
+if (u.hasSpoken) {
+ctx.font = '10px monospace';
+ctx.fillStyle = u.shake > 0.05 ? dg.color : '#cbd5e1';
+ctx.fillText(u.nick, p.sx + u.screenR + 4, p.sy + 3);
+}
+});
+// Update & Draw Cross-Dragon Pinball Vectors
+const boundaryR = 148;
+for (let i = balls.length - 1; i >= 0; i--) {
+const b = balls[i];
+b.x += b.vx;
+b.z += b.vz;
+b.life--;
+const dist = Math.hypot(b.x, b.z);
+if (dist >= boundaryR) {
+const nx = b.x / dist, nz = b.z / dist;
+const dot = b.vx * nx + b.vz * nz;
+b.vx -= 2 * dot * nx;
+b.vz -= 2 * dot * nz;
+b.x = nx * (boundaryR - 1);
+b.z = nz * (boundaryR - 1);
+totalScore += 5;
+document.getElementById('score-val').textContent = totalScore;
+}
+users.forEach(u => {
+const dx = b.x - u.worldX;
+const dz = b.z - u.worldZ;
+const d = Math.hypot(dx, dz);
+if (d < 9.5) {
+const nx = dx / (d || 1), nz = dz / (d || 1);
+const spd = Math.hypot(b.vx, b.vz);
+b.vx = nx * spd;
+b.vz = nz * spd;
+u.shake = Math.max(u.shake, 0.8);
+const crossBonus = (u.dragonId !== b.originDragon) ? 2 : 1;
+if (crossBonus === 2) b.crossedBridge = true;
+totalScore += SHELL_POINTS[u.shellIdx] * crossBonus;
+document.getElementById('score-val').textContent = totalScore;
+indexReversePoint(b.actor, u.nick, b.text, (crossBonus === 2 ? '2X BRIDGE ' : 'HIT ') + u.nick);
+}
+});
+b.trail.push({ x: b.x, z: b.z });
+if (b.trail.length > 26) b.trail.shift();
+const isHighlight = activeTag && (
+b.actor.toLowerCase().indexOf(activeTag) !== -1 ||
+b.tag.toLowerCase().indexOf(activeTag) !== -1
+);
+if (b.trail.length > 1) {
+ctx.beginPath();
+for (let k = 0; k < b.trail.length; k++) {
+const pt = project(b.trail[k].x, 0, b.trail[k].z);
+if (k === 0) ctx.moveTo(pt.sx, pt.sy); else ctx.lineTo(pt.sx, pt.sy);
+}
+ctx.strokeStyle = isHighlight ? '#ffffff' : (b.crossedBridge ? '#22c55e' : '#ff7a00');
+ctx.lineWidth = isHighlight ? 2.4 : 1.4;
+ctx.stroke();
+}
+const head = project(b.x, 0, b.z);
+ctx.beginPath();
+ctx.arc(head.sx, head.sy, (isHighlight ? 4.2 : 2.8) * head.scale, 0, Math.PI * 2);
+ctx.fillStyle = b.crossedBridge ? '#22c55e' : '#ffffff';
+ctx.fill();
+if (b.life <= 0) balls.splice(i, 1);
+}
+if (hoveredUser) {
+hoverBox.style.left = (hoveredUser.screenX + 14) + 'px';
+hoverBox.style.top = (hoveredUser.screenY - 18) + 'px';
+}
+}
+draw();
+</script>
+</body>
+</html>
