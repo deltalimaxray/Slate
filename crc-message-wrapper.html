@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Power-of-Two CRC Message Wrapper (4 / 8 / 16 / 32 / 64 / 128)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #111317; color: #f1f5f9; font-family: 'Segoe UI', Tahoma, monospace; padding: 18px; }
+  .wrap { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .panel { background: #141619; border: 1px solid #2b303a; border-radius: 6px; padding: 14px; font-size: 12px; }
+  h1 { font-size: 12px; color: #ff7a00; letter-spacing: 0.06em; margin-bottom: 8px; text-transform: uppercase; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+  input, textarea, button { background: #1a1d24; color: #f1f5f9; border: 1px solid #363c48; padding: 6px 10px; font-size: 11px; border-radius: 4px; font-family: monospace; }
+  button { cursor: pointer; font-family: inherit; }
+  button:hover { border-color: #ff7a00; color: #ff7a00; }
+  button.green { border-color: #22c55e; color: #22c55e; }
+  button.danger { border-color: #ef4444; color: #ef4444; }
+
+  .frame-box {
+    background: #0d0f12; border: 1px solid #232730; border-radius: 4px; padding: 10px;
+    font-size: 12px; line-height: 1.6; word-break: break-all; margin-top: 8px; user-select: text;
+  }
+  .c4   { color: #facc15; font-weight: bold; }
+  .c8   { color: #38bdf8; font-weight: bold; }
+  .c16  { color: #22c55e; font-weight: bold; }
+  .pay  { color: #f8fafc; background: rgba(255, 255, 255, 0.06); padding: 1px 4px; border-radius: 3px; }
+  .c32  { color: #a855f7; font-weight: bold; }
+  .c64  { color: #ff7a00; font-weight: bold; }
+  .c128 { color: #f43f5e; font-weight: bold; }
+
+  .tier-grid { display: grid; grid-template-columns: 140px 70px 1fr; gap: 6px 10px; margin-top: 8px; font-size: 11px; background: #0d0f12; padding: 10px; border-radius: 4px; border: 1px solid #232730; }
+  .lbl { color: #94a3b8; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="panel">
+    <h1>1. Wrap Payload into Nested CRC Ladder (1 + 2 + 4 | Payload | 8 + 16 + 32)</h1>
+    <div class="row">
+      <input type="text" id="raw-in" value="Hello #computers — clean CRC envelope test." maxlength="450" style="flex:1;" aria-label="Raw payload">
+      <button type="button" id="b-wrap" class="green">Wrap Frame</button>
+    </div>
+
+    <div class="frame-box" id="visual-frame"></div>
+    <div style="font-size:10px; color:#94a3b8; margin-top:6px;">
+      Color key: <span class="c4">[CRC-4: 1]</span><span class="c8">[CRC-8: 2]</span><span class="c16">[CRC-16: 4]</span> | <span class="pay">PAYLOAD</span> | <span class="c32">[CRC-32: 8]</span><span class="c64">[CRC-64: 16]</span><span class="c128">[CRC-128: 32]</span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h1>2. Unwrap &amp; Verify Envelope Tiers (Edit Frame Below to Test Tamper Detection)</h1>
+    <div class="row">
+      <textarea id="wire-in" rows="2" style="flex:1;" aria-label="Wire frame string"></textarea>
+      <button type="button" id="b-verify" class="green">Verify All 6 Tiers</button>
+      <button type="button" id="b-flip" class="danger">Flip 1 Payload Char</button>
+    </div>
+    <div class="tier-grid" id="tier-results"></div>
+  </div>
+</div>
+
+<script>
+function crc4(str) {
+  let crc = 0xF;
+  for (let i = 0; i < str.length; i++) {
+    crc ^= (str.charCodeAt(i) & 0xF) ^ (str.charCodeAt(i) >> 4);
+    for (let j = 0; j < 4; j++) {
+      crc = (crc & 1) ? ((crc >> 1) ^ 0x9) : (crc >> 1);
+    }
+  }
+  return (crc & 0xF).toString(16).toUpperCase();
+}
+
+function crc8(str) {
+  let crc = 0xFF;
+  for (let i = 0; i < str.length; i++) {
+    crc ^= str.charCodeAt(i);
+    for (let j = 0; j < 8; j++) {
+      crc = (crc & 0x80) ? (((crc << 1) ^ 0x07) & 0xFF) : ((crc << 1) & 0xFF);
+    }
+  }
+  return crc.toString(16).toUpperCase().padStart(2, '0');
+}
+
+function crc16(str) {
+  let crc = 0xFFFF;
+  for (let i = 0; i < str.length; i++) {
+    crc ^= str.charCodeAt(i);
+    for (let j = 0; j < 8; j++) {
+      crc = (crc & 1) ? ((crc >>> 1) ^ 0xA001) : (crc >>> 1);
+    }
+  }
+  return (crc & 0xFFFF).toString(16).toUpperCase().padStart(4, '0');
+}
+
+function crc32(str) {
+  let crc = 0xFFFFFFFF;
+  for (let i = 0; i < str.length; i++) {
+    crc ^= str.charCodeAt(i);
+    for (let j = 0; j < 8; j++) {
+      crc = (crc & 1) ? ((crc >>> 1) ^ 0xEDB88320) : (crc >>> 1);
+    }
+  }
+  return ((crc ^ 0xFFFFFFFF) >>> 0).toString(16).toUpperCase().padStart(8, '0');
+}
+
+function crc64(str) {
+  let crc = 0xFFFFFFFFFFFFFFFFn;
+  const poly = 0xC96C5795D7870F42n;
+  for (let i = 0; i < str.length; i++) {
+    crc ^= BigInt(str.charCodeAt(i));
+    for (let j = 0; j < 8; j++) {
+      crc = (crc & 1n) ? ((crc >> 1n) ^ poly) : (crc >> 1n);
+    }
+  }
+  return ((crc ^ 0xFFFFFFFFFFFFFFFFn) & 0xFFFFFFFFFFFFFFFFn).toString(16).toUpperCase().padStart(16, '0');
+}
+
+function crc128(str) {
+  const mask = (1n << 128n) - 1n;
+  let crc = mask;
+  const poly = 0xB5AD4ECEDA1CE2A98D5E23C7F194603Bn;
+  for (let i = 0; i < str.length; i++) {
+    crc ^= BigInt(str.charCodeAt(i));
+    for (let j = 0; j < 8; j++) {
+      crc = (crc & 1n) ? ((crc >> 1n) ^ poly) : (crc >> 1n);
+    }
+  }
+  return ((crc ^ mask) & mask).toString(16).toUpperCase().padStart(32, '0');
+}
+
+function computeAll(payload) {
+  return {
+    c4: crc4(payload),
+    c8: crc8(payload),
+    c16: crc16(payload),
+    c32: crc32(payload),
+    c64: crc64(payload),
+    c128: crc128(payload)
+  };
+}
+
+function wrapPayload() {
+  const payload = document.getElementById('raw-in').value;
+  const h = computeAll(payload);
+  const fullWire = h.c4 + h.c8 + h.c16 + payload + h.c32 + h.c64 + h.c128;
+
+  const box = document.getElementById('visual-frame');
+  box.innerHTML = '';
+
+  const parts = new Array(
+    { cls: 'c4', txt: h.c4 },
+    { cls: 'c8', txt: h.c8 },
+    { cls: 'c16', txt: h.c16 },
+    { cls: 'pay', txt: payload },
+    { cls: 'c32', txt: h.c32 },
+    { cls: 'c64', txt: h.c64 },
+    { cls: 'c128', txt: h.c128 }
+  );
+  for (let i = 0; i < parts.length; i++) {
+    const sp = document.createElement('span');
+    sp.className = parts[i].cls;
+    sp.textContent = parts[i].txt;
+    box.appendChild(sp);
+  }
+
+  document.getElementById('wire-in').value = fullWire;
+  verifyWireFrame();
+}
+
+function verifyWireFrame() {
+  const wire = document.getElementById('wire-in').value;
+  const grid = document.getElementById('tier-results');
+  grid.innerHTML = '';
+
+  if (wire.length < 63) {
+    grid.textContent = 'Frame too short — minimum wrapper overhead is 63 hex characters (7 header + 56 trailer).';
+    return;
+  }
+
+  // Fixed-offset slicing: [1][2][4] + [payload] + [8][16][32]
+  const rx4 = wire.slice(0, 1);
+  const rx8 = wire.slice(1, 3);
+  const rx16 = wire.slice(3, 7);
+  const payload = wire.slice(7, wire.length - 56);
+  const rx32 = wire.slice(wire.length - 56, wire.length - 48);
+  const rx64 = wire.slice(wire.length - 48, wire.length - 32);
+  const rx128 = wire.slice(wire.length - 32);
+
+  const calc = computeAll(payload);
+  const rows = new Array(
+    { name: 'CRC-4 (Control)',  len: '1 char',   rx: rx4,   ok: rx4 === calc.c4,     cls: 'c4' },
+    { name: 'CRC-8 (Tick)',     len: '2 chars',  rx: rx8,   ok: rx8 === calc.c8,     cls: 'c8' },
+    { name: 'CRC-16 (Private)', len: '4 chars',  rx: rx16,  ok: rx16 === calc.c16,   cls: 'c16' },
+    { name: 'CRC-32 (Log)',     len: '8 chars',  rx: rx32,  ok: rx32 === calc.c32,   cls: 'c32' },
+    { name: 'CRC-64 (Server)',  len: '16 chars', rx: rx64,  ok: rx64 === calc.c64,   cls: 'c64' },
+    { name: 'CRC-128 (S2S)',    len: '32 chars', rx: rx128, ok: rx128 === calc.c128, cls: 'c128' }
+  );
+
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const l1 = document.createElement('span');
+    l1.className = 'lbl';
+    l1.textContent = r.name + ' (' + r.len + '):';
+
+    const l2 = document.createElement('span');
+    l2.style.color = r.ok ? '#22c55e' : '#ef4444';
+    l2.style.fontWeight = 'bold';
+    l2.textContent = r.ok ? 'PASS' : 'MISMATCH';
+
+    const l3 = document.createElement('span');
+    l3.className = r.cls;
+    l3.textContent = r.rx;
+
+    grid.appendChild(l1);
+    grid.appendChild(l2);
+    grid.appendChild(l3);
+  }
+}
+
+document.getElementById('b-wrap').onclick = wrapPayload;
+document.getElementById('raw-in').oninput = wrapPayload;
+document.getElementById('b-verify').onclick = verifyWireFrame;
+document.getElementById('wire-in').oninput = verifyWireFrame;
+
+document.getElementById('b-flip').onclick = () => {
+  const box = document.getElementById('wire-in');
+  const w = box.value;
+  if (w.length <= 64) return;
+  const mid = 8;
+  const ch = w.charAt(mid) === 'X' ? 'Y' : 'X';
+  box.value = w.slice(0, mid) + ch + w.slice(mid + 1);
+  verifyWireFrame();
+};
+
+wrapPayload();
+</script>
+</body>
+</html>
