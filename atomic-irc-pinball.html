@@ -86,7 +86,7 @@ const SAMPLE_STREAM = new Array(
   { src: 'WIRESHARK', proto: 'TLSv1.3', actor: '192.168.1.24', shell: 2, tag: 'handshake', payload: 'Client Hello -> 443 ALPN h2 len=517' },
   { src: 'IRC', proto: 'PRIVMSG', actor: 'Kusanagi', shell: 3, tag: 'vectors', payload: 'Vector deflection logged on shell 3 bumper.' },
   { src: 'WIRESHARK', proto: 'TCP', actor: '10.0.0.12', shell: 0, tag: 'ack', payload: '6667 -> 52410 [PSH, ACK] Seq=142 Ack=89 Win=65535' },
-  { src: 'IRC', proto: 'JOIN', actor: 'Leashan', shell: 0, tag: 'lobby', payload: 'Joined #lobby core hub' },
+  { src: 'IRC', proto: 'JOIN', actor: 'username', shell: 0, tag: 'lobby', payload: 'Joined #lobby core hub' },
   { src: 'WIRESHARK', proto: 'UDP', actor: '127.0.0.1', shell: 1, tag: 'telemetry', payload: '9999 -> 8765 Local Slate Bridge Datagram len=128' },
   { src: 'IRC', proto: 'PRIVMSG', actor: 'ZeroCool', shell: 2, tag: 'reverse', payload: 'Indexing conversation nodes by bounce angle.' }
 );
@@ -233,7 +233,7 @@ canvas.onclick = e => {
   pushCircularEvent({
     src: 'INTERACT',
     proto: 'VECTOR',
-    actor: 'Leashan',
+    actor: 'username',
     shell: 1,
     tag: 'aim',
     payload: 'Manual vector shot at ' + Math.round((ang * 180) / Math.PI) + ' deg'
@@ -264,7 +264,7 @@ const firstWord = txt.split(/\s+/)[0].replace(/[^a-zA-Z0-9_-]/g, '') || 'chat';
 pushCircularEvent({
 src: 'IRC',
 proto: 'PRIVMSG',
-actor: 'Leashan',
+actor: 'username',
 shell: 2,
 tag: firstWord.toLowerCase(),
 payload: txt
