@@ -3,14 +3,14 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Atomic IRC 3D Slate — Unified Core</title>
+<title>Atomic IRC 3D Slate — Spoken Nicks, Vector Bounce &amp; PM Log</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: #111317; color: #f1f5f9; font-family: 'Segoe UI', Tahoma, monospace; overflow: hidden; user-select: none; }
   canvas { display: block; width: 100vw; height: 100vh; }
 
   #hud { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; pointer-events: none; gap: 12px; z-index: 10; }
-  .panel { background: rgba(20, 22, 25, 0.92); border: 1px solid #2b303a; border-radius: 6px; padding: 12px; pointer-events: auto; font-size: 12px; }
+  .panel { background: rgba(20, 22, 25, 0.93); border: 1px solid #2b303a; border-radius: 6px; padding: 12px; pointer-events: auto; font-size: 12px; }
   h1 { font-size: 12px; color: #ff7a00; letter-spacing: 0.06em; margin-bottom: 8px; text-transform: uppercase; }
   .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 
@@ -25,26 +25,37 @@
     background: rgba(17, 19, 23, 0.95);
     border: 1px solid #ff7a00; border-left: 3px solid #ff7a00;
     border-radius: 4px; padding: 6px 10px; font-size: 11px;
-    max-width: 260px; display: none; z-index: 15;
+    max-width: 270px; display: none; z-index: 15;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
   }
   #lobby-hover .lh-nick { color: #ff7a00; font-weight: bold; margin-bottom: 2px; }
   #lobby-hover .lh-msg { color: #e2e8f0; word-wrap: break-word; }
 
-  /* Bottom Lobby Broadcast Bar */
-  #lobby-bar { position: absolute; bottom: 14px; left: 14px; width: 340px; z-index: 10; }
+  /* Spoken / Re-openable PM Chips & Reverse Tags */
+  .chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    background: #1a1d24; border: 1px solid #363c48; color: #e2e8f0;
+    padding: 3px 7px; border-radius: 4px; font-size: 10px; cursor: pointer; margin: 3px 3px 0 0;
+  }
+  .chip:hover { border-color: #22c55e; color: #22c55e; }
+  .chip.unread { border-color: #22c55e; background: rgba(34, 197, 94, 0.16); color: #22c55e; font-weight: bold; }
+  .chip.tag-hit { border-color: #ff7a00; color: #ff7a00; background: rgba(255, 122, 0, 0.15); }
+
+  /* Bottom Bar: Lobby Input + Reverse Vector Hit Log */
+  #bottom-bar { position: absolute; bottom: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; gap: 12px; pointer-events: none; z-index: 10; }
+  #rev-log { font-size: 10px; color: #cbd5e1; max-height: 74px; overflow-y: auto; line-height: 1.45; margin-top: 6px; background: #0d0f12; padding: 6px; border-radius: 4px; border: 1px solid #232730; }
 
   /* Private Message Diagnostic Popup Box */
   #pm-popup {
     position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-    width: 390px; background: rgba(16, 18, 22, 0.97);
+    width: 410px; background: rgba(16, 18, 22, 0.97);
     border: 1px solid #22c55e; border-top: 3px solid #22c55e;
     border-radius: 6px; padding: 14px; z-index: 30; display: none;
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.85);
   }
   .pm-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; border-bottom: 1px solid #2b303a; padding-bottom: 6px; }
   .pm-title { color: #22c55e; font-weight: bold; font-size: 12px; letter-spacing: 0.05em; }
-  #pm-log { max-height: 160px; overflow-y: auto; font-size: 11px; line-height: 1.5; margin-bottom: 10px; background: #0d0f12; padding: 8px; border-radius: 4px; border: 1px solid #232730; user-select: text; }
+  #pm-log { max-height: 180px; overflow-y: auto; font-size: 11px; line-height: 1.5; margin-bottom: 10px; background: #0d0f12; padding: 8px; border-radius: 4px; border: 1px solid #232730; user-select: text; }
   .pm-line { margin-bottom: 4px; }
 </style>
 </head>
@@ -60,54 +71,71 @@
 <div id="pm-popup">
   <div class="pm-head">
     <span class="pm-title" id="pm-title">PRIVATE DIAGNOSTIC // DIRECT QUERY</span>
-    <button id="pm-close" style="padding:2px 7px;">X</button>
+    <button id="pm-close" style="padding:2px 7px;">Close (Keep History)</button>
   </div>
   <div id="pm-log"></div>
   <div class="row">
-    <input id="pm-in" placeholder="Reply privately..." style="flex:1;" />
+    <input id="pm-in" placeholder="Reply privately (launches vector + logs PM)..." style="flex:1;" />
     <button id="pm-send" style="border-color:#22c55e; color:#22c55e;">Send PM</button>
   </div>
 </div>
 
 <div id="hud">
-  <div class="panel">
-    <h1>Atomic IRC // Fixed Core Bus</h1>
+  <div class="panel" style="width: 390px;">
+    <h1>Atomic IRC // Spoken Nicks &amp; Vector Bounce</h1>
     <div class="row">
-      <button id="b-ws">Connect Local Socket (8765)</button>
-      <button id="b-sim" class="active">Internal Sim: ON</button>
-      <button id="b-test-pm">Test PM Popup</button>
+      <button id="b-sim" class="active">AI &amp; Circular Sim: ON</button>
+      <button id="b-launch">Launch Ball (+Vector)</button>
+      <button id="b-ws">Socket (8765)</button>
+    </div>
+    <div style="display:flex; justify-content:space-between; margin-top:8px; font-size:12px;">
+      <span>Vector Bounce Score: <strong id="score-val" style="color:#ff7a00;">0</strong></span>
+      <span>Spoken Nicks: <strong id="u-count" style="color:#22c55e;">0</strong></span>
     </div>
   </div>
 
-  <div class="panel" style="width: 265px;">
-    <h1>#Lobby Orb Telemetry</h1>
-    <div style="display:flex; justify-content:space-between;"><span>Active Bus:</span><strong id="bus-state" style="color:#ff7a00;">Internal Sim</strong></div>
-    <div style="display:flex; justify-content:space-between; margin-top:3px;"><span>Orbiting Users:</span><strong id="u-count" style="color:#22c55e;">0</strong></div>
-    <div style="color:#94a3b8; font-size:10px; margin-top:6px; line-height:1.4;">
-      • Hover any spinning user to read their last #lobby line<br>
-      • Click any user particle to open Private Query popup
+  <div class="panel" style="width: 315px;">
+    <h1>Spoken Nicks (PM) &amp; Reverse Tags</h1>
+    <div id="pm-dock" class="row"></div>
+    <div id="tag-dock" class="row" style="margin-top:4px; border-top:1px solid #2b303a; padding-top:4px;"></div>
+    <div style="color:#94a3b8; font-size:10px; margin-top:6px; line-height:1.35;">
+      • Nicks stay hidden until spoken in #lobby<br>
+      • Click spoken particle or green chip to open/re-open PM
     </div>
   </div>
 </div>
 
-<div class="panel" id="lobby-bar">
-  <h1>Broadcast to #Lobby</h1>
-  <div class="row">
-    <input id="msg-in" placeholder="Message #lobby (shakes your orb node)..." style="flex:1;" />
-    <button id="b-send">Send</button>
+<div id="bottom-bar">
+  <div class="panel" style="width: 390px;">
+    <h1>Talk to AI &amp; #Lobby (Launches Render Vector)</h1>
+    <div class="row">
+      <input id="msg-in" placeholder="Say something in #lobby to shake &amp; launch ball..." style="flex:1;" />
+      <button id="b-send">Send</button>
+    </div>
+  </div>
+
+  <div class="panel" style="width: 315px;">
+    <h1>Reverse Vector Conversation Log</h1>
+    <div class="row">
+      <input id="rev-in" placeholder="Reverse search keyword or click #tag..." style="flex:1;" />
+    </div>
+    <div id="rev-log">Hover a spoken particle for #lobby, or bounce vectors to index conversation points.</div>
   </div>
 </div>
 
 <script>
-const MY_NICK = 'TestNICK';
-const SHELL_RADII = new Array(28, 52, 76, 102);
+const MY_NICK = 'Leashan';
+const AI_NICK = 'Google_AI';
+const SHELL_RADII = new Array(34, 62, 92, 124);
+const SHELL_POINTS = new Array(10, 20, 35, 50);
 
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 let W = canvas.width = window.innerWidth;
 let H = canvas.height = window.innerHeight;
-let rotY = 0.4, rotX = 0.48, zoom = 2.4, dragging = false, lx = 0, ly = 0;
-let hoveredUser = null, activePmTarget = null;
+let rotY = 0.35, rotX = 0.52, zoom = 2.25, dragging = false, lx = 0, ly = 0;
+let hoveredUser = null, activePmTarget = null, activeTag = '';
+let totalScore = 0;
 
 window.onresize = () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; };
 canvas.onmousedown = e => { dragging = true; lx = e.clientX; ly = e.clientY; };
@@ -132,175 +160,319 @@ function project(x, y, z) {
 }
 
 const users = new Map();
+const pmHistory = new Map();
+const unreadPm = new Set();
+const reverseIndex = new Map();
+const balls = new Array();
 
 function ensureUser(nick, shellIdx = null) {
   if (users.has(nick)) return users.get(nick);
   const idx = shellIdx !== null ? shellIdx : (users.size % SHELL_RADII.length);
   const u = {
     nick: nick,
+    shellIdx: idx,
+    hasSpoken: false,
     r: SHELL_RADII[idx],
     th: Math.random() * Math.PI * 2,
-    ph: (Math.random() - 0.5) * 0.35,
+    ph: (Math.random() - 0.5) * 0.3,
     spd: (0.004 + Math.random() * 0.004) * (idx % 2 === 0 ? 1 : -1),
     shake: 0,
-    lastLobbyMsg: '(in #Computers — idle)',
+    lastLobbyMsg: '',
+    worldX: 0, worldZ: 0,
     screenX: 0, screenY: 0, screenR: 5
   };
   users.set(nick, u);
-  document.getElementById('u-count').textContent = users.size;
   return u;
 }
 
-// =========================================================================
-// FIXED INTERNAL BUS: Single entry point for Sim, Local Input, & Live Socket
-// =========================================================================
-const IRC_BUS = {
-  ws: null,
-  simOn: true,
-  ingest(rawLine) {
-    // Standard RFC-1459 format: ":Nick!user@host PRIVMSG Target :Message"
-    const m = rawLine.match(/^:([^!]+)!\S+\s+PRIVMSG\s+(\S+)\s+:(.+)/);
-    if (!m) return;
-    const sender = m[1], target = m[2], text = m[3];
-    if (target.startsWith('#')) {
-      const u = ensureUser(sender);
-      u.shake = 1.0;
-      u.lastLobbyMsg = text;
-    } else {
-      openPrivatePopup(sender, text);
+function updateTopDocks() {
+  let spokenCount = 0;
+  const pmDock = document.getElementById('pm-dock');
+  pmDock.innerHTML = '';
+  users.forEach(u => {
+    if (u.hasSpoken) {
+      spokenCount++;
+      if (u.nick !== MY_NICK) {
+        const btn = document.createElement('button');
+        btn.className = 'chip' + (unreadPm.has(u.nick) ? ' unread' : '');
+        btn.textContent = (unreadPm.has(u.nick) ? '● PM: ' : 'PM: ') + u.nick;
+        btn.onclick = () => openPrivatePopup(u.nick);
+        pmDock.appendChild(btn);
+      }
     }
-  },
-  send(target, text) {
-    const raw = `:${MY_NICK}!local@slate PRIVMSG ${target} :${text}`;
-    if (target.startsWith('#')) this.ingest(raw);
-    if (this.ws && this.ws.readyState === 1) {
-      this.ws.send(`PRIVMSG ${target} :${text}`);
-    }
-  }
-};
+  });
+  document.getElementById('u-count').textContent = spokenCount;
 
-function openPrivatePopup(nick, incomingText = null) {
-  const u = ensureUser(nick);
-  u.shake = 1.0;
-  activePmTarget = nick;
-  document.getElementById('pm-title').textContent = `PRIVATE DIAGNOSTIC // <${nick}>`;
-  const pmLog = document.getElementById('pm-log');
-  if (incomingText) {
-    pmLog.innerHTML += `<div class="pm-line"><span style="color:#22c55e; font-weight:bold;">&lt;${nick}&gt;</span> ${incomingText}</div>`;
-  } else if (!pmLog.innerHTML) {
-    pmLog.innerHTML = `<div class="pm-line" style="color:#94a3b8;">Direct query session open with ${nick}.</div>`;
-  }
-  document.getElementById('pm-popup').style.display = 'block';
-  pmLog.scrollTop = pmLog.scrollHeight;
+  const tagDock = document.getElementById('tag-dock');
+  tagDock.innerHTML = '';
+  let shown = 0;
+  reverseIndex.forEach((list, tag) => {
+    if (shown >= 7) return;
+    shown++;
+    const sp = document.createElement('span');
+    sp.className = 'chip' + (activeTag === tag ? ' tag-hit' : '');
+    sp.textContent = '#' + tag + ' (' + list.length + ')';
+    sp.onclick = () => {
+      activeTag = (activeTag === tag) ? '' : tag;
+      document.getElementById('rev-in').value = activeTag;
+      renderReverseLog(activeTag);
+      updateTopDocks();
+    };
+    tagDock.appendChild(sp);
+  });
 }
 
-document.getElementById('pm-close').onclick = () => {
-  document.getElementById('pm-popup').style.display = 'none';
-  activePmTarget = null;
-};
+function indexReversePoint(actor, tag, text, sourceNote) {
+  const cleanTag = (tag || 'vector').toLowerCase();
+  if (!reverseIndex.has(cleanTag)) reverseIndex.set(cleanTag, new Array());
+  const bucket = reverseIndex.get(cleanTag);
+  bucket.push({
+    ts: new Date().toISOString().slice(11, 19),
+    actor: actor,
+    tag: cleanTag,
+    text: text,
+    note: sourceNote
+  });
+  if (bucket.length > 10) bucket.shift();
+  updateTopDocks();
+  if (activeTag) renderReverseLog(activeTag);
+}
 
+function renderReverseLog(query) {
+activeTag = query.trim().toLowerCase();
+const box = document.getElementById('rev-log');
+if (!activeTag) {
+box.innerHTML = 'Reverse filter cleared — all vector trails active.';
+return;
+}
+const hits = new Array();
+reverseIndex.forEach((list, k) => {
+if (k.indexOf(activeTag) !== -1) {
+for (let i = 0; i < list.length; i++) hits.push(list[i]);
+}
+});
+if (hits.length === 0) {
+box.innerHTML = 'No vector points indexed for "' + activeTag + '".';
+return;
+}
+box.innerHTML = '';
+const tail = hits.slice(-4);
+for (let i = 0; i < tail.length; i++) {
+const h = tail[i];
+box.innerHTML += '[' + h.ts + ' ' + h.note + '] ' + h.actor + ': ' + h.text + '';
+}
+}
+document.getElementById('rev-in').oninput = e => {
+renderReverseLog(e.target.value);
+updateTopDocks();
+};
+// =========================================================================
+// PINBALL VECTOR LAUNCHER (3D Orbital Plane Bounce)
+// =========================================================================
+function launchVectorBall(actor, tag, text, aimAngle = null) {
+const ang = aimAngle !== null ? aimAngle : (Math.random() * Math.PI * 2);
+const spd = 2.1 + Math.random() * 1.1;
+balls.push({
+x: 0, z: 0,
+vx: Math.cos(ang) * spd,
+vz: Math.sin(ang) * spd,
+life: 240,
+actor: actor,
+tag: tag,
+text: text,
+trail: new Array()
+});
+if (balls.length > 16) balls.shift();
+}
+// =========================================================================
+// UNIFIED IRC BUS: Spoken Nicks + Re-openable PMs + Vector Launch
+// =========================================================================
+const IRC_BUS = {
+ws: null,
+simOn: true,
+ingest(rawLine) {
+const m = rawLine.match(/^:([^!]+)!\S+\s+PRIVMSG\s+(\S+)\s+:(.+)/);
+if (!m) return;
+const sender = m[1], target = m[2], text = m[3];
+const u = ensureUser(sender);
+u.shake = 1.0;
+const firstWord = text.split(/\s+/).replace(/[^a-zA-Z0-9_-]/g, '') || sender;
+launchVectorBall(sender, firstWord, text);
+indexReversePoint(sender, firstWord, text, target.startsWith('#') ? '#LOBBY' : 'PM');
+if (target.startsWith('#')) {
+u.hasSpoken = true;
+u.lastLobbyMsg = text;
+updateTopDocks();
+} else {
+appendPmRecord(sender, sender, text);
+if (activePmTarget === sender) {
+renderPmLog(sender);
+} else {
+unreadPm.add(sender);
+updateTopDocks();
+}
+}
+},
+send(target, text) {
+if (target.startsWith('#')) {
+this.ingest(':' + MY_NICK + '!local@slate PRIVMSG ' + target + ' :' + text);
+if (this.simOn) triggerSimulatedAiReply(text, false);
+} else {
+appendPmRecord(target, MY_NICK, text);
+renderPmLog(target);
+launchVectorBall(MY_NICK, 'pm', text);
+if (this.simOn && target === AI_NICK) triggerSimulatedAiReply(text, true);
+}
+if (this.ws && this.ws.readyState === 1) {
+this.ws.send('PRIVMSG ' + target + ' :' + text);
+}
+}
+};
+function appendPmRecord(peerNick, author, text) {
+if (!pmHistory.has(peerNick)) pmHistory.set(peerNick, new Array());
+pmHistory.get(peerNick).push({ author: author, text: text });
+}
+function renderPmLog(peerNick) {
+const pmLog = document.getElementById('pm-log');
+const lines = pmHistory.get(peerNick) || new Array();
+pmLog.innerHTML = '';
+for (let i = 0; i < lines.length; i++) {
+const item = lines[i];
+const color = item.author === MY_NICK ? '#ff7a00' : '#22c55e';
+pmLog.innerHTML += '<' + item.author + '> ' + item.text + '';
+}
+pmLog.scrollTop = pmLog.scrollHeight;
+}
+function openPrivatePopup(nick) {
+const u = ensureUser(nick);
+if (!u.hasSpoken && nick !== AI_NICK) return;
+activePmTarget = nick;
+unreadPm.delete(nick);
+updateTopDocks();
+document.getElementById('pm-title').textContent = 'PRIVATE QUERY // <' + nick + '>';
+if (!pmHistory.has(nick)) {
+appendPmRecord(nick, 'SYSTEM', 'Private session opened with ' + nick + '. Close anytime to keep history.');
+}
+renderPmLog(nick);
+document.getElementById('pm-popup').style.display = 'block';
+document.getElementById('pm-in').focus();
+}
+document.getElementById('pm-close').onclick = () => {
+document.getElementById('pm-popup').style.display = 'none';
+activePmTarget = null;
+};
 function sendPm() {
-  const inp = document.getElementById('pm-in');
-  const txt = inp.value.trim();
-  if (!txt || !activePmTarget) return;
-  const pmLog = document.getElementById('pm-log');
-  pmLog.innerHTML += `<div class="pm-line"><span style="color:#ff7a00; font-weight:bold;">&lt;${MY_NICK}&gt;</span> ${txt}</div>`;
-  pmLog.scrollTop = pmLog.scrollHeight;
-  IRC_BUS.send(activePmTarget, txt);
-  inp.value = '';
+const inp = document.getElementById('pm-in');
+const txt = inp.value.trim();
+if (!txt || !activePmTarget) return;
+IRC_BUS.send(activePmTarget, txt);
+inp.value = '';
 }
 document.getElementById('pm-send').onclick = sendPm;
 document.getElementById('pm-in').onkeydown = e => { if (e.key === 'Enter') sendPm(); };
-
 // Hover & Click over Orbiting Particles
 const hoverBox = document.getElementById('lobby-hover');
 function checkHover(mx, my) {
-  let found = null;
-  users.forEach(u => {
-    if (Math.hypot(mx - u.screenX, my - u.screenY) <= u.screenR + 8) found = u;
-  });
-  hoveredUser = found;
-  if (found) {
-    document.getElementById('lh-nick').textContent = `<${found.nick}> @ #Computers`;
-    document.getElementById('lh-msg').textContent = found.lastLobbyMsg;
-    hoverBox.style.display = 'block';
-    canvas.style.cursor = 'pointer';
-  } else {
-    hoverBox.style.display = 'none';
-    canvas.style.cursor = dragging ? 'grabbing' : 'default';
-  }
+let found = null;
+users.forEach(u => {
+if (u.hasSpoken && Math.hypot(mx - u.screenX, my - u.screenY) <= u.screenR + 9) found = u;
+});
+hoveredUser = found;
+if (found) {
+document.getElementById('lh-nick').textContent = '<' + found.nick + '> @ #lobby (Click for PM)';
+document.getElementById('lh-msg').textContent = found.lastLobbyMsg;
+hoverBox.style.display = 'block';
+canvas.style.cursor = 'pointer';
+} else {
+hoverBox.style.display = 'none';
+canvas.style.cursor = dragging ? 'grabbing' : 'default';
 }
-
+}
 canvas.onclick = () => {
-  if (hoveredUser && hoveredUser.nick !== MY_NICK) {
-    openPrivatePopup(hoveredUser.nick);
-  }
+if (hoveredUser && hoveredUser.hasSpoken && hoveredUser.nick !== MY_NICK) {
+openPrivatePopup(hoveredUser.nick);
+}
 };
-
-// Seed Users & Run Internal Sim through IRC_BUS
+// =========================================================================
+// CIRCULAR JSON + YOU & AI CONVERSATION SIMULATOR
+// =========================================================================
+function triggerSimulatedAiReply(userText, isPrivate) {
+const lower = userText.toLowerCase();
+let reply = 'Vector logged, ' + MY_NICK + ' — watch the ball bounce across the spoken nodes.';
+if (lower.indexOf('hello') !== -1 || lower.indexOf('hi') !== -1) {
+reply = 'Hey ' + MY_NICK + '! Hover my node for #lobby or click Google_AI to open our private log.';
+} else if (lower.indexOf('pm') !== -1 || lower.indexOf('private') !== -1) {
+reply = 'Sending a private ping now — click Google_AI or the green PM chip to open it.';
+} else if (lower.indexOf('vector') !== -1 || lower.indexOf('ball') !== -1) {
+reply = 'Launching extra vector trails across the orbital shells!';
+}
+setTimeout(() => {
+if (isPrivate) {
+IRC_BUS.ingest(':' + AI_NICK + '!ai@sim PRIVMSG ' + MY_NICK + ' :' + reply);
+} else {
+IRC_BUS.ingest(':' + AI_NICK + '!ai@sim PRIVMSG #lobby :' + reply);
+if (lower.indexOf('pm') !== -1 || lower.indexOf('private') !== -1) {
+IRC_BUS.ingest(':' + AI_NICK + '!ai@sim PRIVMSG ' + MY_NICK + ' :Private diagnostic query ready.');
+}
+}
+}, 600);
+}
 ensureUser(MY_NICK, 0);
-['ZeroCool', 'AcidBurn', 'Kusanagi', 'Neo', 'Morpheus', 'Trinity', 'Ghost'].forEach((n, i) => ensureUser(n, (i + 1) % 4));
-
+ensureUser(AI_NICK, 1);
+const silentPeers = new Array('Kusanagi', 'ZeroCool', 'Trinity', 'AcidBurn', 'Neo');
+for (let i = 0; i < silentPeers.length; i++) ensureUser(silentPeers[i], (i + 2) % 4);
+setTimeout(() => {
+IRC_BUS.ingest(':' + AI_NICK + '!ai@sim PRIVMSG #lobby :Online! Every message shakes my node & launches a vector ball.');
+}, 350);
+const CIRCULAR_FEED = new Array(
+new Array('Kusanagi', 'Vectors bouncing off shell 3 — click any #tag to reverse search.'),
+new Array('ZeroCool', 'Spoken nicks only — quiet nodes stay unlabelled dots.'),
+new Array('Trinity', 'TLSv1.3 packet vector deflected cleanly off inner ring.')
+);
+let feedCursor = 0;
 setInterval(() => {
-  if (!IRC_BUS.simOn) return;
-  const nicks = ['ZeroCool', 'AcidBurn', 'Kusanagi', 'Neo', 'Trinity', 'Ghost'];
-  const lines = [
-    'ping check on shell 2',
-'packet orbit steady around #lobby orb',
-'hover node to inspect last line',
-'syncing channel state',
-'kinetic shake active — zero audio needed'
-];
-const sender = nicks[Math.floor(Math.random() * nicks.length)];
-const msg = lines[Math.floor(Math.random() * lines.length)];
-IRC_BUS.ingest(:${sender}!sim@internal PRIVMSG #lobby :${msg});
-}, 1400);
-// Send #Lobby Message
+if (!IRC_BUS.simOn) return;
+const item = CIRCULAR_FEED[feedCursor % CIRCULAR_FEED.length];
+feedCursor++;
+IRC_BUS.ingest(':' + item + '!sim@ring PRIVMSG #lobby :' + item);
+}, 5500);
+// UI Controls
 function sendLobby() {
 const inp = document.getElementById('msg-in');
 const txt = inp.value.trim();
 if (!txt) return;
-IRC_BUS.send('#Computers', txt);
+IRC_BUS.send('#lobby', txt);
 inp.value = '';
 }
 document.getElementById('b-send').onclick = sendLobby;
 document.getElementById('msg-in').onkeydown = e => { if (e.key === 'Enter') sendLobby(); };
-document.getElementById('b-test-pm').onclick = () => {
-IRC_BUS.ingest(:Kusanagi!sim@internal PRIVMSG ${MY_NICK} :Direct diagnostic query verified.);
+document.getElementById('b-launch').onclick = () => {
+launchVectorBall(MY_NICK, 'vector', 'Manual pinball vector shot');
+indexReversePoint(MY_NICK, 'vector', 'Manual pinball vector shot', 'LAUNCH');
 };
-// Single Fixed Local Socket Connection (127.0.0.1:8765)
+document.getElementById('b-sim').onclick = e => {
+IRC_BUS.simOn = !IRC_BUS.simOn;
+e.target.classList.toggle('active', IRC_BUS.simOn);
+e.target.textContent = 'AI & Circular Sim: ' + (IRC_BUS.simOn ? 'ON' : 'OFF');
+};
 document.getElementById('b-ws').onclick = () => {
 if (IRC_BUS.ws) { IRC_BUS.ws.close(); return; }
-const host = window.location.hostname || '127.0.0.1';
-const sock = new WebSocket('ws://' + host + ':8765');
+const sock = new WebSocket('ws://127.0.0.1:8765');
 IRC_BUS.ws = sock;
 sock.onopen = () => {
-IRC_BUS.simOn = false;
-document.getElementById('b-sim').classList.remove('active');
-document.getElementById('b-sim').textContent = 'Internal Sim: OFF';
 document.getElementById('b-ws').classList.add('active');
-document.getElementById('b-ws').textContent = 'Socket Connected (8765)';
-document.getElementById('bus-state').textContent = 'Live Socket (8765)';
-document.getElementById('bus-state').style.color = '#22c55e';
+document.getElementById('b-ws').textContent = 'Socket Connected';
 };
 sock.onmessage = ev => IRC_BUS.ingest(ev.data);
 sock.onclose = () => {
 IRC_BUS.ws = null;
 document.getElementById('b-ws').classList.remove('active');
-document.getElementById('b-ws').textContent = 'Connect Local Socket (8765)';
-document.getElementById('bus-state').textContent = IRC_BUS.simOn ? 'Internal Sim' : 'Disconnected';
-document.getElementById('bus-state').style.color = '#ff7a00';
+document.getElementById('b-ws').textContent = 'Socket (8765)';
 };
 };
-document.getElementById('b-sim').onclick = e => {
-IRC_BUS.simOn = !IRC_BUS.simOn;
-e.target.classList.toggle('active', IRC_BUS.simOn);
-e.target.textContent = Internal Sim: ${IRC_BUS.simOn ? 'ON' : 'OFF'};
-if (!IRC_BUS.ws) {
-document.getElementById('bus-state').textContent = IRC_BUS.simOn ? 'Internal Sim' : 'Paused';
-}
-};
-// Render Loop
+// =========================================================================
+// 3D RENDER LOOP: Concentric Shells + Spoken Users + Pinball Vectors
+// =========================================================================
 let t = 0;
 function draw() {
 requestAnimationFrame(draw);
@@ -326,33 +498,94 @@ ctx.fillStyle = '#ff7a00';
 ctx.fill();
 ctx.font = '10px monospace';
 ctx.fillStyle = '#ff7a00';
-ctx.fillText('#Computers', core.sx + 9, core.sy + 3);
+ctx.fillText('#LOBBY', core.sx + 9, core.sy + 3);
+// Update & Draw Orbiting Users
 users.forEach(u => {
 u.th += u.spd;
 if (u.shake > 0.01) u.shake *= 0.90; else u.shake = 0;
 const jitter = u.shake > 0 ? Math.sin(t * 18) * u.shake * 4.5 : 0;
 const r = u.r + jitter;
-const x = r * Math.cos(u.th) * Math.cos(u.ph);
-const y = (r * Math.sin(u.ph) * 18) + (u.shake > 0 ? Math.cos(t * 22) * u.shake * 3.0 : 0);
-const z = r * Math.sin(u.th) * Math.cos(u.ph);
-const p = project(x, y, z);
+u.worldX = r * Math.cos(u.th);
+u.worldZ = r * Math.sin(u.th);
+const y = (r * Math.sin(u.ph) * 14) + (u.shake > 0 ? Math.cos(t * 22) * u.shake * 2.5 : 0);
+const p = project(u.worldX, y, u.worldZ);
 u.screenX = p.sx;
 u.screenY = p.sy;
-u.screenR = (3.4 + u.shake * 3.2) * p.scale;
+u.screenR = (u.hasSpoken ? (3.6 + u.shake * 3.2) : 2.2) * p.scale;
+if (u.hasSpoken) {
 ctx.beginPath();
 ctx.moveTo(core.sx, core.sy);
 ctx.lineTo(p.sx, p.sy);
-ctx.strokeStyle = u.shake > 0.05 ? 'rgba(255, 122, 0, 0.45)' : 'rgba(148, 163, 184, 0.12)';
+ctx.strokeStyle = u.shake > 0.05 ? 'rgba(255, 122, 0, 0.45)' : 'rgba(148, 163, 184, 0.14)';
 ctx.lineWidth = u.shake > 0.05 ? 1.2 : 0.6;
 ctx.stroke();
+}
 ctx.beginPath();
-ctx.arc(p.sx, p.sy, Math.max(2.5, u.screenR), 0, Math.PI * 2);
-ctx.fillStyle = u.shake > 0.05 ? '#ff7a00' : (u.nick === MY_NICK ? '#22c55e' : '#e2e8f0');
+ctx.arc(p.sx, p.sy, Math.max(2, u.screenR), 0, Math.PI * 2);
+ctx.fillStyle = !u.hasSpoken ? '#334155' : (u.shake > 0.05 ? '#ff7a00' : (u.nick === MY_NICK ? '#22c55e' : '#e2e8f0'));
 ctx.fill();
+if (u.hasSpoken) {
 ctx.font = '10px monospace';
-ctx.fillStyle = u.shake > 0.05 ? '#ff7a00' : '#94a3b8';
+ctx.fillStyle = u.shake > 0.05 ? '#ff7a00' : '#cbd5e1';
 ctx.fillText(u.nick, p.sx + u.screenR + 4, p.sy + 3);
+}
 });
+// Update & Draw Pinball Vectors bouncing off Orbital Users & Outer Rim
+const maxR = SHELL_RADII[SHELL_RADII.length - 1] + 10;
+for (let i = balls.length - 1; i >= 0; i--) {
+const b = balls[i];
+b.x += b.vx;
+b.z += b.vz;
+b.life--;
+const dist = Math.hypot(b.x, b.z);
+if (dist >= maxR) {
+const nx = b.x / dist, nz = b.z / dist;
+const dot = b.vx * nx + b.vz * nz;
+b.vx -= 2 * dot * nx;
+b.vz -= 2 * dot * nz;
+b.x = nx * (maxR - 1);
+b.z = nz * (maxR - 1);
+totalScore += 5;
+document.getElementById('score-val').textContent = totalScore;
+}
+users.forEach(u => {
+const dx = b.x - u.worldX;
+const dz = b.z - u.worldZ;
+const d = Math.hypot(dx, dz);
+if (d < 9) {
+const nx = dx / (d || 1), nz = dz / (d || 1);
+const spd = Math.hypot(b.vx, b.vz);
+b.vx = nx * spd;
+b.vz = nz * spd;
+u.shake = Math.max(u.shake, 0.75);
+totalScore += SHELL_POINTS[u.shellIdx];
+document.getElementById('score-val').textContent = totalScore;
+indexReversePoint(b.actor, u.nick, b.text, 'HIT ' + u.nick);
+}
+});
+b.trail.push({ x: b.x, z: b.z });
+if (b.trail.length > 24) b.trail.shift();
+const isHighlight = activeTag && (
+b.actor.toLowerCase().indexOf(activeTag) !== -1 ||
+b.tag.toLowerCase().indexOf(activeTag) !== -1
+);
+if (b.trail.length > 1) {
+ctx.beginPath();
+for (let k = 0; k < b.trail.length; k++) {
+const pt = project(b.trail[k].x, 0, b.trail[k].z);
+if (k === 0) ctx.moveTo(pt.sx, pt.sy); else ctx.lineTo(pt.sx, pt.sy);
+}
+ctx.strokeStyle = isHighlight ? '#22c55e' : 'rgba(255, 122, 0, 0.75)';
+ctx.lineWidth = isHighlight ? 2.2 : 1.3;
+ctx.stroke();
+}
+const head = project(b.x, 0, b.z);
+ctx.beginPath();
+ctx.arc(head.sx, head.sy, (isHighlight ? 4.0 : 2.8) * head.scale, 0, Math.PI * 2);
+ctx.fillStyle = isHighlight ? '#22c55e' : '#ffffff';
+ctx.fill();
+if (b.life <= 0) balls.splice(i, 1);
+}
 if (hoveredUser) {
 hoverBox.style.left = (hoveredUser.screenX + 14) + 'px';
 hoverBox.style.top = (hoveredUser.screenY - 18) + 'px';
