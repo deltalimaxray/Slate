@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Atomic Circular JSON Loader &amp; Pinball Vector Scorer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #111317; color: #f1f5f9; font-family: 'Segoe UI', Tahoma, monospace; overflow: hidden; user-select: none; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+
+  #hud { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; pointer-events: none; gap: 12px; z-index: 10; }
+  .panel { background: rgba(20, 22, 25, 0.93); border: 1px solid #2b303a; border-radius: 6px; padding: 12px; pointer-events: auto; font-size: 12px; }
+  h1 { font-size: 12px; color: #ff7a00; letter-spacing: 0.06em; margin-bottom: 8px; text-transform: uppercase; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+  input, button { background: #1a1d24; color: #f1f5f9; border: 1px solid #363c48; padding: 5px 9px; font-size: 11px; border-radius: 4px; font-family: inherit; }
+  button { cursor: pointer; }
+  button:hover { border-color: #ff7a00; color: #ff7a00; }
+  button.active { background: #ff7a00; border-color: #ff7a00; color: #111317; font-weight: bold; }
+
+  .tag-pill {
+    display: inline-block; background: #1a1d24; border: 1px solid #363c48; color: #cbd5e1;
+    padding: 2px 7px; border-radius: 4px; font-size: 10px; cursor: pointer; margin: 2px 2px 0 0;
+  }
+  .tag-pill:hover, .tag-pill.hit { border-color: #22c55e; color: #22c55e; background: rgba(34, 197, 94, 0.14); }
+
+  #bottom-bar { position: absolute; bottom: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; gap: 12px; pointer-events: none; z-index: 10; }
+  #json-preview { font-size: 10px; color: #94a3b8; max-height: 78px; overflow: hidden; line-height: 1.4; margin-top: 6px; background: #0d0f12; padding: 6px; border-radius: 4px; border: 1px solid #232730; }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div class="panel" style="width: 390px;">
+    <h1>Circular JSON Loader // IRC + Wireshark</h1>
+    <div class="row">
+      <button id="b-feed" class="active">Circular Loader: ON</button>
+      <button id="b-launch">Launch Ball (+Vector)</button>
+      <button id="b-clear">Reset Score</button>
+    </div>
+    <div id="json-preview">Initializing circular ring buffer...</div>
+  </div>
+
+  <div class="panel" style="width: 310px;">
+    <h1>Pinball Vector Score &amp; Reverse Search</h1>
+    <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:6px;">
+      <span>Vector Bounce Score:</span>
+      <strong id="score-val" style="color:#ff7a00; font-size:15px;">0</strong>
+    </div>
+    <div class="row" style="margin-bottom:6px;">
+      <input id="rev-query" placeholder="Reverse search tag (e.g. TLS, IRC, Kusanagi)..." style="flex:1;" />
+    </div>
+    <div id="tag-cloud"></div>
+  </div>
+</div>
+
+<div id="bottom-bar">
+  <div class="panel" style="width: 390px;">
+    <h1>Inject Custom Conversation / Packet Seed</h1>
+    <div class="row">
+      <input id="chat-in" placeholder="Type message or filter keyword to launch vector..." style="flex:1;" />
+      <button id="b-send">Launch</button>
+    </div>
+  </div>
+
+  <div class="panel" style="width: 310px;">
+    <h1>Reverse Search Hit Log</h1>
+    <div id="hit-log" style="font-size:10px; color:#22c55e; line-height:1.45; max-height:64px; overflow-y:auto;">
+      Click canvas or send text to bounce vectors off shell bumpers.
+    </div>
+  </div>
+</div>
+
+<script>
+const SHELL_RADII = new Array(42, 76, 112, 148);
+const SHELL_POINTS = new Array(10, 20, 35, 50);
+
+// =========================================================================
+// 1. CIRCULAR JSON LOADER (Sample IRC + Wireshark Telemetry Ring)
+// =========================================================================
+const SAMPLE_STREAM = new Array(
+  { src: 'IRC', proto: 'PRIVMSG', actor: 'Google_AI', shell: 1, tag: 'sync', payload: 'Circular ring active — kinetic bounce scoring ready.' },
+  { src: 'WIRESHARK', proto: 'TLSv1.3', actor: '192.168.1.24', shell: 2, tag: 'handshake', payload: 'Client Hello -> 443 ALPN h2 len=517' },
+  { src: 'IRC', proto: 'PRIVMSG', actor: 'Kusanagi', shell: 3, tag: 'vectors', payload: 'Vector deflection logged on shell 3 bumper.' },
+  { src: 'WIRESHARK', proto: 'TCP', actor: '10.0.0.12', shell: 0, tag: 'ack', payload: '6667 -> 52410 [PSH, ACK] Seq=142 Ack=89 Win=65535' },
+  { src: 'IRC', proto: 'JOIN', actor: 'Leashan', shell: 0, tag: 'lobby', payload: 'Joined #lobby core hub' },
+  { src: 'WIRESHARK', proto: 'UDP', actor: '127.0.0.1', shell: 1, tag: 'telemetry', payload: '9999 -> 8765 Local Slate Bridge Datagram len=128' },
+  { src: 'IRC', proto: 'PRIVMSG', actor: 'ZeroCool', shell: 2, tag: 'reverse', payload: 'Indexing conversation nodes by bounce angle.' }
+);
+
+const RING_CAPACITY = 16;
+const circularRing = new Array(RING_CAPACITY);
+let ringHead = 0;
+let streamCursor = 0;
+let totalScore = 0;
+let activeSearch = '';
+
+const reverseIndex = new Map(); // keyword -> array of bounce records
+
+function pushCircularEvent(customObj = null) {
+  const base = customObj || SAMPLE_STREAM[streamCursor % SAMPLE_STREAM.length];
+  if (!customObj) streamCursor++;
+
+  const entry = {
+    seq: streamCursor,
+    ts: new Date().toISOString().slice(11, 19),
+    src: base.src,
+    proto: base.proto,
+    actor: base.actor,
+    shell: base.shell,
+    tag: base.tag,
+    payload: base.payload
+  };
+
+  circularRing[ringHead % RING_CAPACITY] = entry;
+  ringHead++;
+
+  document.getElementById('json-preview').textContent = JSON.stringify(entry);
+  spawnPinballVector(entry);
+  indexReversePoint(entry, 'INGEST');
+}
+
+// =========================================================================
+// 2. REVERSE SEARCH INDEX & TAG CLOUD
+// =========================================================================
+function indexReversePoint(entry, eventType) {
+  const keys = new Array(entry.src.toLowerCase(), entry.proto.toLowerCase(), entry.actor.toLowerCase(), entry.tag.toLowerCase());
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (!reverseIndex.has(k)) reverseIndex.set(k, new Array());
+    const list = reverseIndex.get(k);
+    list.push({ ts: entry.ts, actor: entry.actor, payload: entry.payload, type: eventType });
+    if (list.length > 8) list.shift();
+  }
+  renderTagCloud();
+}
+
+function renderTagCloud() {
+  const cloud = document.getElementById('tag-cloud');
+  cloud.innerHTML = '';
+  let shown = 0;
+  reverseIndex.forEach((list, key) => {
+    if (shown >= 10) return;
+    shown++;
+    const btn = document.createElement('span');
+    btn.className = 'tag-pill' + (activeSearch === key ? ' hit' : '');
+    btn.textContent = '#' + key + ' (' + list.length + ')';
+    btn.onclick = () => {
+      activeSearch = (activeSearch === key) ? '' : key;
+      document.getElementById('rev-query').value = activeSearch;
+      runReverseSearch(activeSearch);
+      renderTagCloud();
+    };
+    cloud.appendChild(btn);
+  });
+}
+
+function runReverseSearch(q) {
+  activeSearch = q.trim().toLowerCase();
+  const hitLog = document.getElementById('hit-log');
+  if (!activeSearch) {
+    hitLog.innerHTML = 'Reverse filter cleared — showing all active vector paths.';
+    return;
+  }
+  const matches = new Array();
+  reverseIndex.forEach((list, key) => {
+    if (key.indexOf(activeSearch) !== -1) {
+      for (let i = 0; i < list.length; i++) matches.push(list[i]);
+    }
+  });
+  if (matches.length === 0) {
+    hitLog.innerHTML = '<span style="color:#94a3b8;">No vector hits for "' + activeSearch + '" yet.</span>';
+  } else {
+    hitLog.innerHTML = '';
+    const recent = matches.slice(-4);
+    for (let i = 0; i < recent.length; i++) {
+      const m = recent[i];
+      hitLog.innerHTML += '<div>[' + m.ts + '] <b>' + m.actor + '</b>: ' + m.payload + '</div>';
+    }
+  }
+}
+
+document.getElementById('rev-query').oninput = e => {
+  runReverseSearch(e.target.value);
+  renderTagCloud();
+};
+
+// =========================================================================
+// 3. KINETIC PINBALL BALLS & RENDER VECTORS
+// =========================================================================
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+window.onresize = () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; };
+
+const balls = new Array();
+const bumpers = new Array();
+
+// Place 8 orbital bumper nodes around the 4 shells
+for (let i = 0; i < 8; i++) {
+  const sIdx = i % SHELL_RADII.length;
+  bumpers.push({
+    r: SHELL_RADII[sIdx],
+    shellIdx: sIdx,
+    angle: (i / 8) * Math.PI * 2,
+    spd: (0.008 + (i % 3) * 0.003) * (i % 2 === 0 ? 1 : -1),
+    flash: 0,
+    x: 0, y: 0
+  });
+}
+
+function spawnPinballVector(entry, clickAngle = null) {
+  const ang = clickAngle !== null ? clickAngle : (Math.random() * Math.PI * 2);
+  const speed = 2.6 + Math.random() * 1.6;
+  balls.push({
+    x: 0, y: 0,
+    vx: Math.cos(ang) * speed,
+    vy: Math.sin(ang) * speed,
+    life: 240,
+    entry: entry,
+    trail: new Array()
+  });
+  if (balls.length > 18) balls.shift();
+}
+
+canvas.onclick = e => {
+  const cx = W / 2, cy = H / 2;
+  const ang = Math.atan2(e.clientY - cy, e.clientX - cx);
+  pushCircularEvent({
+    src: 'INTERACT',
+    proto: 'VECTOR',
+    actor: 'Leashan',
+    shell: 1,
+    tag: 'aim',
+    payload: 'Manual vector shot at ' + Math.round((ang * 180) / Math.PI) + ' deg'
+  });
+  spawnPinballVector(circularRing[(ringHead - 1) % RING_CAPACITY], ang);
+};
+
+// Controls
+let loaderOn = true;
+setInterval(() => { if (loaderOn) pushCircularEvent(); }, 1800);
+
+document.getElementById('b-feed').onclick = e => {
+  loaderOn = !loaderOn;
+  e.target.classList.toggle('active', loaderOn);
+  e.target.textContent = 'Circular Loader: ' + (loaderOn ? 'ON' : 'OFF');
+};
+document.getElementById('b-launch').onclick = () => pushCircularEvent();
+document.getElementById('b-clear').onclick = () => {
+totalScore = 0;
+document.getElementById('score-val').textContent = '0';
+balls.length = 0;
+};
+function sendCustomSeed() {
+const inp = document.getElementById('chat-in');
+const txt = inp.value.trim();
+if (!txt) return;
+const firstWord = txt.split(/\s+/)[0].replace(/[^a-zA-Z0-9_-]/g, '') || 'chat';
+pushCircularEvent({
+src: 'IRC',
+proto: 'PRIVMSG',
+actor: 'Leashan',
+shell: 2,
+tag: firstWord.toLowerCase(),
+payload: txt
+});
+runReverseSearch(firstWord);
+inp.value = '';
+}
+document.getElementById('b-send').onclick = sendCustomSeed;
+document.getElementById('chat-in').onkeydown = e => { if (e.key === 'Enter') sendCustomSeed(); };
+// Render Loop
+function draw() {
+requestAnimationFrame(draw);
+ctx.fillStyle = 'rgba(17, 19, 23, 0.34)'; // Motion trail fade
+ctx.fillRect(0, 0, W, H);
+const cx = W / 2, cy = H / 2;
+const scale = Math.min(W, H) / 380;
+// Draw 4 Concentric Shell Rings
+for (let i = 0; i < SHELL_RADII.length; i++) {
+ctx.beginPath();
+ctx.arc(cx, cy, SHELL_RADII[i] * scale, 0, Math.PI * 2);
+ctx.strokeStyle = '#2b303a';
+ctx.lineWidth = 1;
+ctx.stroke();
+}
+// Central Hub Core
+ctx.beginPath();
+ctx.arc(cx, cy, 7 * scale, 0, Math.PI * 2);
+ctx.fillStyle = '#ff7a00';
+ctx.fill();
+// Update & Draw Orbiting Bumper Nodes
+for (let i = 0; i < bumpers.length; i++) {
+const b = bumpers[i];
+b.angle += b.spd;
+if (b.flash > 0.02) b.flash *= 0.88; else b.flash = 0;
+b.x = Math.cos(b.angle) * b.r;
+b.y = Math.sin(b.angle) * b.r;
+const bx = cx + b.x * scale;
+const by = cy + b.y * scale;
+const br = (5.5 + b.flash * 4) * scale;
+ctx.beginPath();
+ctx.arc(bx, by, br, 0, Math.PI * 2);
+ctx.fillStyle = b.flash > 0.1 ? '#22c55e' : '#334155';
+ctx.fill();
+ctx.strokeStyle = b.flash > 0.1 ? '#22c55e' : '#64748b';
+ctx.lineWidth = 1.2;
+ctx.stroke();
+}
+// Update & Draw Kinetic Pinball Vectors
+const maxR = SHELL_RADII[SHELL_RADII.length - 1] + 12;
+for (let i = balls.length - 1; i >= 0; i--) {
+const ball = balls[i];
+ball.x += ball.vx;
+ball.y += ball.vy;
+ball.life--;
+// Outer Rim Pinball Bounce
+const distFromCore = Math.hypot(ball.x, ball.y);
+if (distFromCore >= maxR) {
+const nx = ball.x / distFromCore;
+const ny = ball.y / distFromCore;
+const dot = ball.vx * nx + ball.vy * ny;
+ball.vx -= 2 * dot * nx;
+ball.vy -= 2 * dot * ny;
+ball.x = nx * (maxR - 1);
+ball.y = ny * (maxR - 1);
+totalScore += 5;
+document.getElementById('score-val').textContent = totalScore;
+}
+// Bumper Node Collision & Vector Deflection
+for (let j = 0; j < bumpers.length; j++) {
+const b = bumpers[j];
+const dx = ball.x - b.x;
+const dy = ball.y - b.y;
+const d = Math.hypot(dx, dy);
+if (d < 11) {
+const nx = dx / (d || 1);
+const ny = dy / (d || 1);
+const spd = Math.hypot(ball.vx, ball.vy);
+ball.vx = nx * spd;
+ball.vy = ny * spd;
+b.flash = 1.0;
+totalScore += SHELL_POINTS[b.shellIdx];
+document.getElementById('score-val').textContent = totalScore;
+indexReversePoint(ball.entry, 'BOUNCE_S' + (b.shellIdx + 1));
+if (activeSearch) runReverseSearch(activeSearch);
+}
+}
+ball.trail.push({ x: ball.x, y: ball.y });
+if (ball.trail.length > 26) ball.trail.shift();
+const isMatch = activeSearch && (
+ball.entry.actor.toLowerCase().indexOf(activeSearch) !== -1 ||
+ball.entry.proto.toLowerCase().indexOf(activeSearch) !== -1 ||
+ball.entry.tag.toLowerCase().indexOf(activeSearch) !== -1
+);
+// Draw Render Vector Trail
+if (ball.trail.length > 1) {
+ctx.beginPath();
+for (let k = 0; k < ball.trail.length; k++) {
+const pt = ball.trail[k];
+const px = cx + pt.x * scale, py = cy + pt.y * scale;
+if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+}
+ctx.strokeStyle = isMatch ? '#22c55e' : (ball.entry.src === 'WIRESHARK' ? '#38bdf8' : '#ff7a00');
+ctx.lineWidth = isMatch ? 2.2 : 1.3;
+ctx.stroke();
+}
+// Draw Ball Head
+const hx = cx + ball.x * scale, hy = cy + ball.y * scale;
+ctx.beginPath();
+ctx.arc(hx, hy, (isMatch ? 4.2 : 3.0) * scale, 0, Math.PI * 2);
+ctx.fillStyle = isMatch ? '#22c55e' : '#f8fafc';
+ctx.fill();
+if (ball.life <= 0) balls.splice(i, 1);
+}
+}
+pushCircularEvent();
+draw();
+</script>
+</body>
+</html>
+  
