@@ -143,7 +143,7 @@ function ensureUser(nick, shellIdx = null) {
     ph: (Math.random() - 0.5) * 0.35,
     spd: (0.004 + Math.random() * 0.004) * (idx % 2 === 0 ? 1 : -1),
     shake: 0,
-    lastLobbyMsg: '(in #lobby — idle)',
+    lastLobbyMsg: '(in #Computers — idle)',
     screenX: 0, screenY: 0, screenR: 5
   };
   users.set(nick, u);
@@ -221,7 +221,7 @@ function checkHover(mx, my) {
   });
   hoveredUser = found;
   if (found) {
-    document.getElementById('lh-nick').textContent = `<${found.nick}> @ #lobby`;
+    document.getElementById('lh-nick').textContent = `<${found.nick}> @ #Computers`;
     document.getElementById('lh-msg').textContent = found.lastLobbyMsg;
     hoverBox.style.display = 'block';
     canvas.style.cursor = 'pointer';
@@ -260,7 +260,7 @@ function sendLobby() {
 const inp = document.getElementById('msg-in');
 const txt = inp.value.trim();
 if (!txt) return;
-IRC_BUS.send('#lobby', txt);
+IRC_BUS.send('#Computers', txt);
 inp.value = '';
 }
 document.getElementById('b-send').onclick = sendLobby;
@@ -326,7 +326,7 @@ ctx.fillStyle = '#ff7a00';
 ctx.fill();
 ctx.font = '10px monospace';
 ctx.fillStyle = '#ff7a00';
-ctx.fillText('#LOBBY', core.sx + 9, core.sy + 3);
+ctx.fillText('#Computers', core.sx + 9, core.sy + 3);
 users.forEach(u => {
 u.th += u.spd;
 if (u.shake > 0.01) u.shake *= 0.90; else u.shake = 0;
