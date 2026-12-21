@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Power-of-Two CRC Message Wrapper (4 / 8 / 16 / 32 / 64 / 128)</title>
+<title>8-Tier CRC Message Wrapper (1 / 2 / 4 / 8 / 16 / 32 / 64 / 128)</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: #111317; color: #f1f5f9; font-family: 'Segoe UI', Tahoma, monospace; padding: 18px; }
-  .wrap { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .wrap { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
   .panel { background: #141619; border: 1px solid #2b303a; border-radius: 6px; padding: 14px; font-size: 12px; }
   h1 { font-size: 12px; color: #ff7a00; letter-spacing: 0.06em; margin-bottom: 8px; text-transform: uppercase; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -22,38 +22,41 @@
     background: #0d0f12; border: 1px solid #232730; border-radius: 4px; padding: 10px;
     font-size: 12px; line-height: 1.6; word-break: break-all; margin-top: 8px; user-select: text;
   }
+  .c1   { color: #f8fafc; background: #334155; padding: 0 3px; border-radius: 2px; font-weight: bold; }
+  .c2   { color: #38bdf8; background: rgba(56, 189, 248, 0.16); padding: 0 3px; border-radius: 2px; font-weight: bold; }
   .c4   { color: #facc15; font-weight: bold; }
   .c8   { color: #38bdf8; font-weight: bold; }
   .c16  { color: #22c55e; font-weight: bold; }
-  .pay  { color: #f8fafc; background: rgba(255, 255, 255, 0.06); padding: 1px 4px; border-radius: 3px; }
+  .pay  { color: #f8fafc; background: rgba(255, 255, 255, 0.07); padding: 1px 5px; border-radius: 3px; }
   .c32  { color: #a855f7; font-weight: bold; }
   .c64  { color: #ff7a00; font-weight: bold; }
   .c128 { color: #f43f5e; font-weight: bold; }
 
-  .tier-grid { display: grid; grid-template-columns: 140px 70px 1fr; gap: 6px 10px; margin-top: 8px; font-size: 11px; background: #0d0f12; padding: 10px; border-radius: 4px; border: 1px solid #232730; }
+  .tier-grid { display: grid; grid-template-columns: 165px 80px 1fr; gap: 6px 10px; margin-top: 8px; font-size: 11px; background: #0d0f12; padding: 10px; border-radius: 4px; border: 1px solid #232730; }
   .lbl { color: #94a3b8; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="panel">
-    <h1>1. Wrap Payload into Nested CRC Ladder (1 + 2 + 4 | Payload | 8 + 16 + 32)</h1>
+    <h1>1. 8-Tier CRC Envelope Wrapper (1+1+1+2+4 | Payload | 8+16+32)</h1>
     <div class="row">
-      <input type="text" id="raw-in" value="Hello #computers — clean CRC envelope test." maxlength="450" style="flex:1;" aria-label="Raw payload">
+      <input type="text" id="raw-in" value="Hello #computers — 8-tier CRC frame check." maxlength="450" style="flex:1;" aria-label="Raw payload">
       <button type="button" id="b-wrap" class="green">Wrap Frame</button>
     </div>
 
     <div class="frame-box" id="visual-frame"></div>
     <div style="font-size:10px; color:#94a3b8; margin-top:6px;">
-      Color key: <span class="c4">[CRC-4: 1]</span><span class="c8">[CRC-8: 2]</span><span class="c16">[CRC-16: 4]</span> | <span class="pay">PAYLOAD</span> | <span class="c32">[CRC-32: 8]</span><span class="c64">[CRC-64: 16]</span><span class="c128">[CRC-128: 32]</span>
+      Header (9 chars): <span class="c1">[CRC-1:1]</span><span class="c2">[CRC-2:1]</span><span class="c4">[CRC-4:1]</span><span class="c8">[CRC-8:2]</span><span class="c16">[CRC-16:4]</span> |
+      Trailer (56 chars): <span class="c32">[CRC-32:8]</span><span class="c64">[CRC-64:16]</span><span class="c128">[CRC-128:32]</span>
     </div>
   </div>
 
   <div class="panel">
-    <h1>2. Unwrap &amp; Verify Envelope Tiers (Edit Frame Below to Test Tamper Detection)</h1>
+    <h1>2. Unwrap &amp; Verify All 8 Tiers (Edit Wire String or Flip 1 Char)</h1>
     <div class="row">
       <textarea id="wire-in" rows="2" style="flex:1;" aria-label="Wire frame string"></textarea>
-      <button type="button" id="b-verify" class="green">Verify All 6 Tiers</button>
+      <button type="button" id="b-verify" class="green">Verify 8 Tiers</button>
       <button type="button" id="b-flip" class="danger">Flip 1 Payload Char</button>
     </div>
     <div class="tier-grid" id="tier-results"></div>
@@ -61,6 +64,31 @@
 </div>
 
 <script>
+function crc1(str) {
+  let parity = 0;
+  for (let i = 0; i < str.length; i++) {
+    let code = str.charCodeAt(i);
+    while (code > 0) {
+      parity ^= (code & 1);
+      code >>= 1;
+    }
+  }
+  return parity.toString();
+}
+
+function crc2(str) {
+  let crc = 0x3;
+  for (let i = 0; i < str.length; i++) {
+    const b = str.charCodeAt(i);
+    for (let bit = 0; bit < 8; bit++) {
+      const inBit = (b >> bit) & 1;
+      const topBit = (crc >> 1) & 1;
+      crc = ((crc << 1) & 0x3) ^ (inBit ^ topBit ? 0x3 : 0);
+    }
+  }
+  return (crc & 0x3).toString();
+}
+
 function crc4(str) {
   let crc = 0xF;
   for (let i = 0; i < str.length; i++) {
@@ -132,6 +160,8 @@ function crc128(str) {
 
 function computeAll(payload) {
   return {
+    c1: crc1(payload),
+    c2: crc2(payload),
     c4: crc4(payload),
     c8: crc8(payload),
     c16: crc16(payload),
@@ -144,12 +174,14 @@ function computeAll(payload) {
 function wrapPayload() {
   const payload = document.getElementById('raw-in').value;
   const h = computeAll(payload);
-  const fullWire = h.c4 + h.c8 + h.c16 + payload + h.c32 + h.c64 + h.c128;
+  const fullWire = h.c1 + h.c2 + h.c4 + h.c8 + h.c16 + payload + h.c32 + h.c64 + h.c128;
 
   const box = document.getElementById('visual-frame');
   box.innerHTML = '';
 
   const parts = new Array(
+    { cls: 'c1', txt: h.c1 },
+    { cls: 'c2', txt: h.c2 },
     { cls: 'c4', txt: h.c4 },
     { cls: 'c8', txt: h.c8 },
     { cls: 'c16', txt: h.c16 },
@@ -174,28 +206,32 @@ function verifyWireFrame() {
   const grid = document.getElementById('tier-results');
   grid.innerHTML = '';
 
-  if (wire.length < 63) {
-    grid.textContent = 'Frame too short — minimum wrapper overhead is 63 hex characters (7 header + 56 trailer).';
+  if (wire.length < 65) {
+    grid.textContent = 'Frame too short — minimum wrapper overhead is 65 characters (9 header + 56 trailer).';
     return;
   }
 
-  // Fixed-offset slicing: [1][2][4] + [payload] + [8][16][32]
-  const rx4 = wire.slice(0, 1);
-  const rx8 = wire.slice(1, 3);
-  const rx16 = wire.slice(3, 7);
-  const payload = wire.slice(7, wire.length - 56);
+  // Fixed-offset slicing: [1][1][1][2][4] + [payload] + [8][16][32]
+  const rx1 = wire.slice(0, 1);
+  const rx2 = wire.slice(1, 2);
+  const rx4 = wire.slice(2, 3);
+  const rx8 = wire.slice(3, 5);
+  const rx16 = wire.slice(5, 9);
+  const payload = wire.slice(9, wire.length - 56);
   const rx32 = wire.slice(wire.length - 56, wire.length - 48);
   const rx64 = wire.slice(wire.length - 48, wire.length - 32);
   const rx128 = wire.slice(wire.length - 32);
 
   const calc = computeAll(payload);
   const rows = new Array(
-    { name: 'CRC-4 (Control)',  len: '1 char',   rx: rx4,   ok: rx4 === calc.c4,     cls: 'c4' },
-    { name: 'CRC-8 (Tick)',     len: '2 chars',  rx: rx8,   ok: rx8 === calc.c8,     cls: 'c8' },
-    { name: 'CRC-16 (Private)', len: '4 chars',  rx: rx16,  ok: rx16 === calc.c16,   cls: 'c16' },
-    { name: 'CRC-32 (Log)',     len: '8 chars',  rx: rx32,  ok: rx32 === calc.c32,   cls: 'c32' },
-    { name: 'CRC-64 (Server)',  len: '16 chars', rx: rx64,  ok: rx64 === calc.c64,   cls: 'c64' },
-    { name: 'CRC-128 (S2S)',    len: '32 chars', rx: rx128, ok: rx128 === calc.c128, cls: 'c128' }
+    { name: 'CRC-1 (Parity Bit)', len: '1 bit',   rx: rx1,   ok: rx1 === calc.c1,     cls: 'c1' },
+    { name: 'CRC-2 (Seq State)',  len: '2 bits',  rx: rx2,   ok: rx2 === calc.c2,     cls: 'c2' },
+    { name: 'CRC-4 (Control)',    len: '1 hex',   rx: rx4,   ok: rx4 === calc.c4,     cls: 'c4' },
+    { name: 'CRC-8 (Tick Byte)',  len: '2 hex',   rx: rx8,   ok: rx8 === calc.c8,     cls: 'c8' },
+    { name: 'CRC-16 (Private)',   len: '4 hex',   rx: rx16,  ok: rx16 === calc.c16,   cls: 'c16' },
+    { name: 'CRC-32 (Log)',       len: '8 hex',   rx: rx32,  ok: rx32 === calc.c32,   cls: 'c32' },
+    { name: 'CRC-64 (Server)',    len: '16 hex',  rx: rx64,  ok: rx64 === calc.c64,   cls: 'c64' },
+    { name: 'CRC-128 (S2S Mesh)', len: '32 hex',  rx: rx128, ok: rx128 === calc.c128, cls: 'c128' }
   );
 
   for (let i = 0; i < rows.length; i++) {
@@ -227,13 +263,12 @@ document.getElementById('wire-in').oninput = verifyWireFrame;
 document.getElementById('b-flip').onclick = () => {
   const box = document.getElementById('wire-in');
   const w = box.value;
-  if (w.length <= 64) return;
-  const mid = 8;
+  if (w.length <= 66) return;
+  const mid = 10;
   const ch = w.charAt(mid) === 'X' ? 'Y' : 'X';
   box.value = w.slice(0, mid) + ch + w.slice(mid + 1);
   verifyWireFrame();
 };
-
 wrapPayload();
 </script>
 </body>
