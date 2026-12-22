@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Christmas Android Braid Maze — Suited Avatar Edition</title>
+<title>Christmas Android Braid Maze — Levels 1–12 &amp; JSON Save</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -15,50 +15,63 @@
     justify-content: center;
     user-select: none;
   }
-  .layout {
-    max-width: 1040px;
-    width: 100%;
-    display: grid;
-    grid-template-columns: auto 340px;
-    gap: 16px;
-    align-items: start;
-  }
   .panel {
     background: #101726;
     border: 1px solid #263552;
-    border-radius: 8px;
+    border-radius: 10px;
     padding: 14px;
-    font-size: 12px;
+    max-width: 652px;
+    width: 100%;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.85);
   }
-  h1 { font-size: 13px; color: #ff453a; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
-  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  .top-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  h1 {
+    font-size: 12px;
+    color: #ff453a;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .controls-inline {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
 
-  input, button {
+  select, input, button {
     background: #172136;
     color: #f1f5f9;
     border: 1px solid #30446b;
-    padding: 6px 9px;
+    padding: 5px 9px;
     font-size: 11px;
     border-radius: 4px;
     font-family: inherit;
   }
   button { cursor: pointer; }
   button:hover { border-color: #23ea57; color: #23ea57; }
-  button.green { border-color: #23ea57; color: #23ea57; font-weight: bold; }
   button.active { background: #23ea57; border-color: #23ea57; color: #060911; font-weight: bold; }
+  button.gold { border-color: #ffd30a; color: #ffd30a; }
+  button.danger { border-color: #ff453a; color: #ff453a; }
 
   canvas {
     display: block;
+    margin: 0 auto;
     border: 2px solid #2e4266;
     border-radius: 6px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
   }
 
   .hud-strip {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     gap: 6px;
-    margin-bottom: 8px;
+    margin-bottom: 10px;
     background: #080d17;
     border: 1px solid #1e2d47;
     padding: 8px;
@@ -68,73 +81,58 @@
   .hud-lbl { font-size: 9px; color: #94a3b8; text-transform: uppercase; }
   .hud-val { font-size: 14px; font-weight: bold; color: #ffd30a; margin-top: 2px; }
 
-  .stat-box {
-    background: #080d17;
-    border: 1px solid #1e2d47;
-    padding: 8px;
-    border-radius: 4px;
-    margin-bottom: 8px;
-    line-height: 1.5;
-    font-size: 11px;
-  }
-  .notes-log {
-    max-height: 110px;
-    overflow-y: auto;
-    background: #080d17;
-    border: 1px solid #1e2d47;
-    padding: 8px;
-    border-radius: 4px;
-    font-size: 11px;
-    line-height: 1.45;
-  }
-
   .modal-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(5, 8, 15, 0.85);
+    background: rgba(5, 8, 15, 0.86);
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 50;
-    animation: fadeIn 0.35s ease;
+    animation: fadeIn 0.3s ease;
   }
   .modal-card {
     background: linear-gradient(145deg, #161d2e, #0a0e18);
     border: 2px solid #ff453a;
     box-shadow: 0 0 35px rgba(255, 69, 58, 0.3);
     border-radius: 12px;
-    padding: 24px 28px;
-    max-width: 440px;
+    padding: 22px 26px;
+    max-width: 450px;
     width: 92%;
     text-align: center;
-    animation: popScale 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+    animation: popScale 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2);
   }
   .modal-card h2 {
     color: #ffd30a;
-    font-size: 18px;
+    font-size: 17px;
     letter-spacing: 0.06em;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
     text-transform: uppercase;
   }
   .modal-card p {
     color: #e2e8f0;
     font-size: 12px;
-    line-height: 1.6;
-    margin-bottom: 14px;
+    line-height: 1.55;
+    margin-bottom: 12px;
   }
   .rank-badge {
-    font-size: 38px;
+    font-size: 36px;
     font-weight: bold;
     color: #23ea57;
     text-shadow: 0 0 16px rgba(35, 234, 87, 0.6);
-    margin: 8px 0;
+    margin: 6px 0;
+  }
+  .msg-row {
+    display: flex;
+    gap: 6px;
+    margin: 12px 0;
   }
   .btn-start {
     background: #23ea57;
     color: #060911;
     border: none;
-    padding: 10px 22px;
-    font-size: 13px;
+    padding: 9px 18px;
+    font-size: 12px;
     font-weight: bold;
     border-radius: 6px;
     cursor: pointer;
@@ -143,21 +141,20 @@
   .btn-start:hover { background: #4ef57a; }
 
   @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-  @keyframes popScale { from { transform: scale(0.82); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @keyframes popScale { from { transform: scale(0.84); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 </style>
 </head>
 <body>
 
 <div class="modal-backdrop" id="intro-modal">
   <div class="modal-card">
-    <h2>Christmas Android Maze // 25×25×25</h2>
+    <h2>Christmas Android Maze // Levels 1–12</h2>
     <p>
-      Guide the Suited Holiday Android through the snowy 25×25 braid maze!<br>
-      • <strong>Collect Holiday Gifts, Bells &amp; Stars</strong> (+250 pts each)<br>
-      • <strong>Fewer Boxes + Faster Time</strong> = Higher Rank (S, A, B, C)<br>
-      • Beat the <strong>180-second winter countdown</strong> to reach the star portal!
+      Guide the Suited Holiday Android through 12 seeded winter braid levels!<br>
+      • <strong>Arrow Keys / WASD</strong> to move • <strong>E</strong> on Cell (0,0) hides/erases start message<br>
+      • Leave a victory message at the exit &amp; export your <strong>JSON Save</strong>
     </p>
-    <button type="button" class="btn-start" id="b-start-game">START HOLIDAY RUN</button>
+    <button type="button" class="btn-start" id="b-start-game">START LEVEL 1</button>
   </div>
 </div>
 
@@ -166,56 +163,42 @@
     <h2 id="end-title">STAGE CLEAR!</h2>
     <div class="rank-badge" id="end-rank">RANK S</div>
     <p id="end-summary"></p>
-    <button type="button" class="btn-start" id="b-play-again">PLAY AGAIN</button>
+
+    <div id="victory-msg-box">
+      <div class="msg-row">
+        <input type="text" id="exit-msg-in" placeholder="Leave a message at the exit..." style="flex:1; padding:8px;">
+        <button type="button" id="b-save-exit-msg" class="gold">Save Note</button>
+      </div>
+      <div id="saved-toast" style="font-size:11px; color:#23ea57; min-height:16px; margin-bottom:8px;"></div>
+    </div>
+
+    <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+      <button type="button" class="btn-start" id="b-next-level">NEXT LEVEL</button>
+      <button type="button" class="gold" id="b-modal-dump">Dump JSON Save</button>
+    </div>
   </div>
 </div>
 
-<div class="layout">
-  <div class="panel">
-    <h1>Christmas Android // Snowy Blue Passages &amp; Crimson Walls</h1>
-
-    <div class="hud-strip">
-      <div><div class="hud-lbl">TIME LEFT</div><div class="hud-val" id="hud-time">180.0s</div></div>
-      <div><div class="hud-lbl">BOXES USED</div><div class="hud-val" id="hud-steps" style="color:#38bdf8;">1</div></div>
-      <div><div class="hud-lbl">GIFTS</div><div class="hud-val" id="hud-fruit" style="color:#ff453a;">0 / 12</div></div>
-      <div><div class="hud-lbl">SCORE</div><div class="hud-val" id="hud-score" style="color:#23ea57;">0</div></div>
-    </div>
-
-    <canvas id="maze" width="620" height="620"></canvas>
-  </div>
-
-  <div class="panel">
-    <h1>1. Alias Seed &amp; Holiday Audio</h1>
-    <div class="row">
-      <label for="seed-in">Seed:</label>
-      <input type="number" id="seed-in" value="600673" style="width:95px;">
-      <button type="button" id="b-gen" class="green">New Run</button>
+<div class="panel">
+  <div class="top-bar">
+    <h1>Christmas Android // Crimson Walls</h1>
+    <div class="controls-inline">
       <button type="button" id="b-sound" class="active">SFX: ON</button>
+      <select id="level-select" aria-label="Select Level 1 to 12"></select>
+      <button type="button" id="b-erase-start" class="danger" title="Erase & hide message in start cell (0,0,0)">Erase (0,0)</button>
+      <button type="button" id="b-dump-json" class="gold">Dump JSON</button>
     </div>
-    <div class="row">
-      <button type="button" id="b-twos">2's Complement (65536)</button>
-      <button type="button" id="b-61936">Seed 61936</button>
-    </div>
-    <div class="stat-box" id="seed-info"></div>
-
-    <h1>2. Hypercube Layer (Z-Axis: 0 to 24)</h1>
-    <div class="row">
-      <button type="button" id="b-zdown">Layer Z − 1</button>
-      <span id="z-lbl" style="font-weight:bold; color:#38bdf8;">Layer Z: 0 / 24</span>
-      <button type="button" id="b-zup">Layer Z + 1</button>
-    </div>
-    <div class="stat-box">
-      • <strong>Controls:</strong> Arrow Keys / WASD<br>
-      • <strong>Linear Cell ID:</strong> <span id="cell-id" style="color:#23ea57;">0</span> / 15,624
-    </div>
-
-    <h1>3. Leave Holiday Note in Cell</h1>
-    <div class="row">
-      <input type="text" id="note-in" placeholder="Write greeting at (X,Y,Z)..." style="flex:1;">
-      <button type="button" id="b-save-note" class="green">Write</button>
-    </div>
-    <div class="notes-log" id="notes-log">Collect animated gifts, golden bells, and stars for +250 pts each!</div>
   </div>
+
+  <div class="hud-strip">
+    <div><div class="hud-lbl">LEVEL</div><div class="hud-val" id="hud-lvl" style="color:#ff453a;">1 / 12</div></div>
+    <div><div class="hud-lbl">TIME LEFT</div><div class="hud-val" id="hud-time">180.0s</div></div>
+    <div><div class="hud-lbl">BOXES USED</div><div class="hud-val" id="hud-steps" style="color:#38bdf8;">1</div></div>
+    <div><div class="hud-lbl">GIFTS</div><div class="hud-val" id="hud-fruit" style="color:#ff453a;">0 / 12</div></div>
+    <div><div class="hud-lbl">SCORE</div><div class="hud-val" id="hud-score" style="color:#23ea57;">0</div></div>
+  </div>
+
+  <canvas id="maze" width="620" height="620"></canvas>
 </div>
 
 <script>
@@ -226,9 +209,26 @@ const CELL_PX = 24;
 const MARGIN = 10;
 const MAX_TIME = 180.0;
 
+// 12 Curated Level Seeds (starting with 600673 and 61936)
+const LEVEL_SEEDS = new Array(
+  { level: 1,  seed: 600673, tag: 'Genesis Snow' },
+  { level: 2,  seed: 61936,  tag: 'Non-Clock Core' },
+  { level: 3,  seed: 54687,  tag: 'Twos Mirror' },
+  { level: 4,  seed: 3600,   tag: 'Time Gate' },
+  { level: 5,  seed: 15625,  tag: 'Hypercube Root' },
+  { level: 6,  seed: 32768,  tag: 'Half-Cycle' },
+  { level: 7,  seed: 49152,  tag: 'Three-Quarter' },
+  { level: 8,  seed: 10849,  tag: 'Masked Alias' },
+  { level: 9,  seed: 23520,  tag: 'Sector Frame' },
+  { level: 10, seed: 40960,  tag: 'Braid Nexus' },
+  { level: 11, seed: 57344,  tag: 'Winter Solstice' },
+  { level: 12, seed: 65535,  tag: 'Full 16-Bit Crown' }
+);
+
 const canvas = document.getElementById('maze');
 const ctx = canvas.getContext('2d');
 
+let currentLevel = 1;
 let player = { x: 0, y: 0, z: 0 };
 let visited = new Set(['0,0,0']);
 let boxesUsed = 1;
@@ -239,9 +239,41 @@ let gameActive = false;
 let soundOn = true;
 let lastFrameTime = performance.now();
 
-const cellNotes = new Map();
 const fruits = new Map();
 let cube = new Array();
+
+// Persistent JSON GameSave Structure (Levels 1..12 + Exit Messages + Start Cell Erasure)
+const gameSave = {
+  title: 'Christmas Android Braid Maze Save',
+  updatedAt: new Date().toISOString(),
+  startCellHidden: false,
+  levels: new Array()
+};
+
+for (let i = 0; i !== LEVEL_SEEDS.length; i++) {
+  const item = LEVEL_SEEDS.at(i);
+  gameSave.levels.push({
+    level: item.level,
+    seed: item.seed,
+    tag: item.tag,
+    cleared: false,
+    bestRank: '-',
+    bestScore: 0,
+    boxesUsed: 0,
+    exitMessage: '',
+    startCellMessage: 'Seed ' + item.seed + ' // ' + item.tag
+  });
+}
+
+// Populate Level 1-12 Dropdown
+const lvlSelect = document.getElementById('level-select');
+for (let i = 0; i !== LEVEL_SEEDS.length; i++) {
+  const item = LEVEL_SEEDS.at(i);
+  const opt = document.createElement('option');
+  opt.value = item.level;
+  opt.textContent = 'Lvl ' + item.level + ' (' + item.seed + ')';
+  lvlSelect.appendChild(opt);
+}
 
 const snowflakes = new Array();
 for (let i = 0; i !== 75; i++) {
@@ -283,45 +315,37 @@ function playTone(freqStart, freqEnd, duration, type = 'sine', vol = 0.08) {
 
 function sfxStep()  { playTone(360, 480, 0.055, 'triangle', 0.05); }
 function sfxBump()  { playTone(130, 80,  0.08,  'sawtooth', 0.05); }
+function sfxErase() { playTone(260, 140, 0.14,  'sine', 0.09); }
 function sfxGift() {
   playTone(659.25, 659.25, 0.08, 'sine', 0.10);
   setTimeout(() => playTone(659.25, 659.25, 0.08, 'sine', 0.10), 80);
   setTimeout(() => playTone(783.99, 1046.50, 0.16, 'sine', 0.11), 160);
 }
 function sfxWin() {
-  const notes = new Array(659.25, 659.25, 659.25, 659.25, 783.99, 523.25, 587.33, 659.25);
-  for (let i = 0; i !== notes.length; i++) {
-    setTimeout(() => playTone(notes[i], notes[i] * 1.01, 0.16, 'triangle', 0.11), i * 115);
-  }
+const notes = new Array(659.25, 659.25, 659.25, 659.25, 783.99, 523.25, 587.33, 659.25);
+for (let i = 0; i !== notes.length; i++) {
+setTimeout(() => playTone(notes.at(i), notes.at(i) * 1.01, 0.16, 'triangle', 0.11), i * 115);
+}
 }
 function sfxGameOver() {
-  const notes = new Array(330, 277.18, 220, 146.83);
-  for (let i = 0; i !== notes.length; i++) {
-    setTimeout(() => playTone(notes[i], notes[i] * 0.92, 0.22, 'sawtooth', 0.09), i * 140);
-  }
+const notes = new Array(330, 277.18, 220, 146.83);
+for (let i = 0; i !== notes.length; i++) {
+setTimeout(() => playTone(notes.at(i), notes.at(i) * 0.92, 0.22, 'sawtooth', 0.09), i * 140);
 }
-
+}
 function makeRng(seed16) {
-  let s = (seed16 & 0xFFFF) || 1;
-  return function() {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
+let s = (seed16 & 0xFFFF) || 1;
+return function() {
+s = (s * 1664525 + 1013904223) >>> 0;
+return s / 4294967296;
+};
 }
-
-function twosComplement16(n) {
-  const mod16 = ((n % 65536) + 65536) % 65536;
-  return (65536 - mod16) % 65536;
-}
-
-// Uses explicit named booleans (top, right, bottom, left) so zero bracket indices exist
 function generateBraidLayer(seed16, zIndex) {
-  const rng = makeRng((seed16 + zIndex * 7919) & 0xFFFF);
-  const grid = new Array();
-
-  for (let y = 0; y !== ROWS; y++) {
-    const row = new Array();
-    for (let x = 0; x !== COLS; x++) {
+const rng = makeRng((seed16 + zIndex * 7919) & 0xFFFF);
+const grid = new Array();
+for (let y = 0; y !== ROWS; y++) {
+const row = new Array();
+for (let x = 0; x !== COLS; x++) {
 row.push({ x: x, y: y, visited: false, top: true, right: true, bottom: true, left: true });
 }
 grid.push(row);
@@ -399,11 +423,11 @@ placed++;
 }
 }
 }
-function buildHypercube(alias, startImmediately = false) {
-const mod16 = ((alias % 65536) + 65536) % 65536;
-const comp16 = twosComplement16(alias);
-const infoBox = document.getElementById('seed-info');
-infoBox.textContent = 'Alias: ' + alias + ' | 16-Bit: ' + mod16 + ' | 2s Comp: ' + comp16;
+function loadLevel(lvlNum, startImmediately = false) {
+currentLevel = Math.max(1, Math.min(12, lvlNum));
+lvlSelect.value = currentLevel.toString();
+const entry = LEVEL_SEEDS.at(currentLevel - 1);
+const mod16 = ((entry.seed % 65536) + 65536) % 65536;
 cube = new Array();
 for (let z = 0; z !== LAYERS; z++) {
 cube.push(generateBraidLayer(mod16, z));
@@ -419,12 +443,37 @@ gameActive = startImmediately;
 updateHud();
 }
 function updateHud() {
-document.getElementById('z-lbl').textContent = 'Layer Z: ' + player.z + ' / ' + (LAYERS - 1);
-const linearId = player.z * (COLS * ROWS) + player.y * COLS + player.x;
-document.getElementById('cell-id').textContent = linearId.toLocaleString();
+document.getElementById('hud-lvl').textContent = currentLevel + ' / 12';
 document.getElementById('hud-steps').textContent = boxesUsed;
 document.getElementById('hud-fruit').textContent = fruitCollected + ' / 12';
 document.getElementById('hud-score').textContent = score.toLocaleString();
+}
+// Erase & Hide Start Cell (0,0,0) Message from JSON Save
+function eraseAndHideStartCell() {
+initAudio();
+sfxErase();
+gameSave.startCellHidden = true;
+gameSave.updatedAt = new Date().toISOString();
+for (let i = 0; i !== gameSave.levels.length; i++) {
+gameSave.levels.at(i).startCellMessage = '[ERASED & HIDDEN]';
+}
+const btn = document.getElementById('b-erase-start');
+btn.textContent = '(0,0) Hidden';
+btn.disabled = true;
+}
+// Data Dump GameSave to Downloadable JSON File
+function dumpJsonSave() {
+gameSave.updatedAt = new Date().toISOString();
+const jsonText = JSON.stringify(gameSave, null, 2);
+const blob = new Blob([jsonText], { type: 'application/json' });
+const url = URL.createObjectURL(blob);
+const a = document.createElement('a');
+a.href = url;
+a.download = 'christmas-android-maze-save.json';
+document.body.appendChild(a);
+a.click();
+document.body.removeChild(a);
+URL.revokeObjectURL(url);
 }
 function finishGame(won) {
 gameActive = false;
@@ -433,6 +482,8 @@ const card = document.getElementById('end-card');
 const titleEl = document.getElementById('end-title');
 const rankEl = document.getElementById('end-rank');
 const sumEl = document.getElementById('end-summary');
+const msgBox = document.getElementById('victory-msg-box');
+const nextBtn = document.getElementById('b-next-level');
 if (won) {
 sfxWin();
 const timeBonus = Math.round(timeLeft * 15);
@@ -443,12 +494,22 @@ let rank = 'RANK C';
 if (boxesUsed <= 85 && timeLeft >= 110) rank = 'RANK S';
 else if (boxesUsed <= 125 && timeLeft >= 75) rank = 'RANK A';
 else if (boxesUsed <= 180) rank = 'RANK B';
+// Record completion into JSON GameSave
+const rec = gameSave.levels.at(currentLevel - 1);
+rec.cleared = true;
+rec.bestRank = rank;
+if (finalScore > rec.bestScore) rec.bestScore = finalScore;
+rec.boxesUsed = boxesUsed;
 card.style.borderColor = '#23ea57';
-titleEl.textContent = 'MERRY CHRISTMAS — EXIT REACHED!';
+titleEl.textContent = 'LEVEL ' + currentLevel + ' CLEAR!';
 titleEl.style.color = '#23ea57';
 rankEl.textContent = rank;
 rankEl.style.color = '#ffd30a';
 sumEl.textContent = 'Boxes Used: ' + boxesUsed + ' | Gifts: ' + fruitCollected + '/12 | Time Left: ' + timeLeft.toFixed(1) + 's | Score: ' + finalScore.toLocaleString();
+msgBox.style.display = 'block';
+document.getElementById('exit-msg-in').value = rec.exitMessage || '';
+document.getElementById('saved-toast').textContent = '';
+nextBtn.textContent = currentLevel < 12 ? 'PLAY LEVEL ' + (currentLevel + 1) : 'REPLAY LEVEL 1';
 } else {
 sfxGameOver();
 card.style.borderColor = '#ff453a';
@@ -457,6 +518,8 @@ titleEl.style.color = '#ff453a';
 rankEl.textContent = 'RANK F';
 rankEl.style.color = '#ff453a';
 sumEl.textContent = 'Boxes Explored: ' + boxesUsed + ' | Gifts: ' + fruitCollected + '/12 | Score: ' + score.toLocaleString();
+msgBox.style.display = 'none';
+nextBtn.textContent = 'RETRY LEVEL ' + currentLevel;
 }
 modal.style.display = 'flex';
 }
@@ -503,11 +566,9 @@ ctx.fill();
 }
 ctx.restore();
 }
-// Suited Holiday Android inspired by your GitHub avatar (pinstripe suit, light shirt, dark tie, Santa hat & warm golden aura)
 function drawSuitedChristmasAndroid(cx, cy, tick) {
 const stepFrame = Math.floor(tick * 8) % 2;
 const walkBob = stepFrame === 0 ? -0.8 : 0.8;
-// Warm Golden-Amber Avatar Glow
 const glowR = 24 + Math.sin(tick * 4) * 2.5;
 const aura = ctx.createRadialGradient(cx, cy, 2, cx, cy, glowR);
 aura.addColorStop(0, 'rgba(255, 215, 64, 0.92)');
@@ -518,12 +579,10 @@ ctx.beginPath();
 ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
 ctx.fill();
 const py = cy + walkBob;
-// Dark Pinstripe Suit Jacket Torso
 ctx.fillStyle = '#11141a';
 ctx.beginPath();
 ctx.roundRect(cx - 6.5, py + 0.5, 13, 8.5, 2.5);
 ctx.fill();
-// Crisp Light Shirt V-Collar & Dark Tie
 ctx.fillStyle = '#e2e8f0';
 ctx.beginPath();
 ctx.moveTo(cx - 2.6, py + 0.5);
@@ -533,7 +592,6 @@ ctx.closePath();
 ctx.fill();
 ctx.fillStyle = '#1e1b2e';
 ctx.fillRect(cx - 0.8, py + 1.2, 1.6, 6.2);
-// Head with Emerald/Warm Visor & Goatee Accent
 const headGrad = ctx.createLinearGradient(cx - 5, py - 6, cx + 5, py + 1);
 headGrad.addColorStop(0, '#23ea57');
 headGrad.addColorStop(1, '#15803d');
@@ -541,19 +599,16 @@ ctx.fillStyle = headGrad;
 ctx.beginPath();
 ctx.arc(cx, py - 3.2, 5.2, 0, Math.PI * 2);
 ctx.fill();
-// Goatee Trim
 ctx.strokeStyle = '#0f172a';
 ctx.lineWidth = 1.2;
 ctx.beginPath();
 ctx.arc(cx, py - 2.2, 2.3, 0.15 * Math.PI, 0.85 * Math.PI);
 ctx.stroke();
-// Glowing Eyes
 ctx.fillStyle = '#ffffff';
 ctx.beginPath();
 ctx.arc(cx - 1.9, py - 3.8, 1.1, 0, Math.PI * 2);
 ctx.arc(cx + 1.9, py - 3.8, 1.1, 0, Math.PI * 2);
 ctx.fill();
-// Festive Red Santa Cap & White Pom-Pom
 ctx.fillStyle = '#dc2626';
 ctx.beginPath();
 ctx.moveTo(cx - 5.4, py - 5.5);
@@ -599,10 +654,6 @@ const key = x + ',' + y + ',' + player.z;
 if (visited.has(key)) {
 ctx.fillStyle = 'rgba(35, 234, 87, 0.11)';
 ctx.fillRect(px + 1, py + 1, CELL_PX - 2, CELL_PX - 2);
-}
-if (cellNotes.has(key)) {
-ctx.fillStyle = 'rgba(255, 211, 10, 0.25)';
-ctx.fillRect(px + 2, py + 2, CELL_PX - 4, CELL_PX - 4);
 }
 if (fruits.has(key)) {
 drawHolidayPickup(px + CELL_PX * 0.5, py + CELL_PX * 0.5, fruits.get(key).type, animTick);
@@ -662,6 +713,12 @@ if (!gameActive || document.activeElement.tagName === 'INPUT') return;
 const cell = cube.at(player.z).at(player.y).at(player.x);
 let moved = false;
 let blocked = false;
+if (e.key === 'e' || e.key === 'E') {
+if (player.x === 0 && player.y === 0 && player.z === 0) {
+eraseAndHideStartCell();
+}
+return;
+}
 if (e.key === 'ArrowUp' || e.key === 'w') {
 e.preventDefault();
 if (!cell.top && player.y !== 0) { player.y--; moved = true; } else blocked = true;
@@ -703,56 +760,35 @@ gameActive = true;
 lastFrameTime = performance.now();
 sfxGift();
 };
-document.getElementById('b-play-again').onclick = () => {
+document.getElementById('b-save-exit-msg').onclick = () => {
+const msg = document.getElementById('exit-msg-in').value.trim();
+const rec = gameSave.levels.at(currentLevel - 1);
+rec.exitMessage = msg;
+gameSave.updatedAt = new Date().toISOString();
+document.getElementById('saved-toast').textContent = 'Saved exit message for Level ' + currentLevel + '!';
+sfxGift();
+};
+document.getElementById('b-next-level').onclick = () => {
 initAudio();
 document.getElementById('end-modal').style.display = 'none';
-const val = parseInt(document.getElementById('seed-in').value, 10) || 600673;
-buildHypercube(val, true);
+const nextLvl = currentLevel < 12 ? currentLevel + 1 : 1;
+loadLevel(nextLvl, true);
 lastFrameTime = performance.now();
-};
-document.getElementById('b-gen').onclick = () => {
-initAudio();
-const val = parseInt(document.getElementById('seed-in').value, 10) || 600673;
-buildHypercube(val, true);
-};
-document.getElementById('b-twos').onclick = () => {
-initAudio();
-const val = parseInt(document.getElementById('seed-in').value, 10) || 600673;
-const comp = twosComplement16(val);
-document.getElementById('seed-in').value = comp;
-buildHypercube(comp, true);
-};
-document.getElementById('b-61936').onclick = () => {
-initAudio();
-document.getElementById('seed-in').value = 61936;
-buildHypercube(61936, true);
 };
 document.getElementById('b-sound').onclick = e => {
 soundOn = !soundOn;
 e.target.classList.toggle('active', soundOn);
 e.target.textContent = 'SFX: ' + (soundOn ? 'ON' : 'OFF');
 };
-document.getElementById('b-zup').onclick = () => {
-if (player.z !== LAYERS - 1) { player.z++; updateHud(); }
+lvlSelect.onchange = () => {
+initAudio();
+loadLevel(parseInt(lvlSelect.value, 10) || 1, true);
+lastFrameTime = performance.now();
 };
-document.getElementById('b-zdown').onclick = () => {
-if (player.z !== 0) { player.z--; updateHud(); }
-};
-document.getElementById('b-save-note').onclick = () => {
-const txt = document.getElementById('note-in').value.trim();
-if (!txt) return;
-const key = player.x + ',' + player.y + ',' + player.z;
-cellNotes.set(key, txt);
-document.getElementById('note-in').value = '';
-const log = document.getElementById('notes-log');
-log.innerHTML = '';
-cellNotes.forEach((v, k) => {
-const div = document.createElement('div');
-div.textContent = '[Cell ' + k + '] ' + v;
-log.appendChild(div);
-});
-};
-buildHypercube(600673, false);
+document.getElementById('b-erase-start').onclick = eraseAndHideStartCell;
+document.getElementById('b-dump-json').onclick = dumpJsonSave;
+document.getElementById('b-modal-dump').onclick = dumpJsonSave;
+loadLevel(1, false);
 requestAnimationFrame(loop);
 </script>
 </body>
