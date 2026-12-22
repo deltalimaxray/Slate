@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Cat-Calculator v19 — Dual-Level Carry &amp; BIX Register</title>
+<title>Cat-Calculator v19 — Dual-Level Power &amp; BIX Register</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -64,10 +64,10 @@
     text-transform: uppercase;
   }
 
-  /* Upper Carry Level (Clean 1s and 0s aligned above each digit column) */
+  /* Upper Carry / Power Level */
   #carry-digits {
     font-size: clamp(16px, 2.6vw, 24px);
-    letter-spacing: 0.28em;
+    letter-spacing: 0.24em;
     color: #ffd30a;
     font-weight: bold;
     min-height: 28px;
@@ -129,6 +129,7 @@
 
   button.op { color: #1a88ff; }
   button.fn { color: #cbd5e1; font-size: clamp(13px, 1.8vw, 18px); }
+  button.inv-on { background: #1e3a8a; color: #93c5fd; border: 1px solid #3b82f6; font-weight: bold; }
   button.bix-on { background: #143622; color: #23ea57; border: 1px solid #23ea57; font-weight: bold; }
   button.bix-off { background: #1a1c22; color: #94a3b8; border: 1px solid #334155; }
 
@@ -158,8 +159,8 @@
 
 <div id="register-box">
   <div class="reg-row">
-    <span class="reg-tag">UPPER // CARRY LEVEL</span>
-    <div id="carry-digits">1 1 1 1</div>
+    <span class="reg-tag">UPPER // POWER &amp; CARRY LEVEL (^)</span>
+    <div id="carry-digits">^1 ^1 ^1 ^1</div>
   </div>
   <div class="reg-row">
     <span class="reg-tag">INPUT // STREAM</span>
@@ -197,22 +198,22 @@
   <button type="button" class="key op" data-ins="−">−</button>
 
   <button type="button" class="key fn" data-ins="e">e</button>
-  <button type="button" class="key fn" data-ins="ln(">ln</button>
-  <button type="button" class="key fn" data-ins="lg(">lg</button>
+  <button type="button" class="key fn" id="fn-ln" data-ins="ln(">ln</button>
+  <button type="button" class="key fn" id="fn-lg" data-ins="lg(">lg</button>
   <button type="button" class="key" data-ins="4">4</button>
   <button type="button" class="key" data-ins="5">5</button>
   <button type="button" class="key" data-ins="6">6</button>
   <button type="button" class="key op" data-ins="+">+</button>
 
-  <button type="button" class="key fn" data-ins="sin(">sin</button>
-  <button type="button" class="key fn" data-ins="cos(">cos</button>
-  <button type="button" class="key fn" data-ins="tan(">tan</button>
+  <button type="button" class="key fn" id="fn-sin" data-ins="sin(">sin</button>
+  <button type="button" class="key fn" id="fn-cos" data-ins="cos(">cos</button>
+  <button type="button" class="key fn" id="fn-tan" data-ins="tan(">tan</button>
   <button type="button" class="key" data-ins="1">1</button>
   <button type="button" class="key" data-ins="2">2</button>
   <button type="button" class="key" data-ins="3">3</button>
   <button type="button" class="key eq" data-act="eval">=</button>
 
-  <button type="button" class="key fn" data-act="sample7777">7777</button>
+  <button type="button" class="key fn" id="inv-btn" data-act="toggleInv">Inv</button>
   <button type="button" class="key bix-on" id="bix-btn" data-act="bixToggle">BIX ON</button>
   <button type="button" class="key fn" data-ins="π">π</button>
   <button type="button" class="key fn" data-ins="%">%</button>
@@ -221,9 +222,8 @@
 </div>
 
 <script>
-// Left-Aligned String Carry-Save Evaluator (0 Law preserved, clean 0/1 carry row)
-// + uses (da + db) % 10 with carry 1 when da + db >= 10
-// - uses Math.abs(da - db) with borrow flag 1 when da < db
+// Left-Aligned String Power/Carry-Save Evaluator (0 Law preserved)
+// Upper level displays ^1 for carry/borrow overflow and ^0 when flat
 function computeDualLevel(aStr, bStr, isMinus) {
   const cleanA = aStr.replace(/[^0-9]/g, '') || '0';
   const cleanB = bStr.replace(/[^0-9]/g, '') || '0';
@@ -231,7 +231,7 @@ function computeDualLevel(aStr, bStr, isMinus) {
   const padA = cleanA.padEnd(width, '0');
   const padB = cleanB.padEnd(width, '0');
 
-  const carryCols = new Array();
+  const powerCols = new Array();
   const sumCols = new Array();
 
   for (let i = 0; i !== width; i++) {
@@ -240,19 +240,19 @@ function computeDualLevel(aStr, bStr, isMinus) {
     if (isMinus) {
       const borrow = (da !== db && Math.min(da, db) === da) ? 1 : 0;
       const diff = Math.abs(da - db);
-      carryCols.push(borrow ? '1' : '0');
+      powerCols.push(borrow ? '^1' : '^0');
       sumCols.push(diff.toString());
     } else {
       const sum = da + db;
       const carry = sum.toString().length === 2 ? 1 : 0;
       const base = sum % 10;
-      carryCols.push(carry ? '1' : '0');
+      powerCols.push(carry ? '^1' : '^0');
       sumCols.push(base.toString());
     }
   }
 
   return {
-    carryLine: carryCols.join(' '),
+    carryLine: powerCols.join(' '),
     sumLine: sumCols.join(' '),
     rawSum: sumCols.join('')
   };
@@ -260,10 +260,10 @@ function computeDualLevel(aStr, bStr, isMinus) {
 
 function evaluateStandardString(rawExpr) {
   const clean = rawExpr.replace(/\s+/g, '').replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
-  if (!clean) return '0';
+  if (!clean) return { carryLine: '^0', sumLine: '0', rawSum: '0' };
   const tokens = clean.split(/([+\-*/])/);
   let acc = BigInt(tokens[0].replace(/[^0-9]/g, '') || '0');
-  for (let i = 1; i < tokens.length; i += 2) {
+  for (let i = 1; i !== tokens.length; i += 2) {
     const op = tokens[i];
     const rhs = BigInt((tokens[i + 1] || '0').replace(/[^0-9]/g, '') || '0');
     if (op === '+') acc = acc + rhs;
@@ -273,7 +273,7 @@ function evaluateStandardString(rawExpr) {
   }
   const str = acc.toString();
   return {
-    carryLine: str.split('').map(() => '0').join(' '),
+    carryLine: str.split('').map(() => '^0').join(' '),
     sumLine: str.split('').join(' '),
     rawSum: str
   };
@@ -281,7 +281,7 @@ function evaluateStandardString(rawExpr) {
 
 function evaluateRegister(rawExpr, bixEnabled) {
   const clean = rawExpr.replace(/\s+/g, '');
-  if (!clean) return { carryLine: '0', sumLine: '0', rawSum: '0' };
+  if (!clean) return { carryLine: '^0', sumLine: '0', rawSum: '0' };
 
   if (!bixEnabled) {
     return evaluateStandardString(clean);
@@ -291,7 +291,7 @@ function evaluateRegister(rawExpr, bixEnabled) {
   if (tokens.length === 1) {
     const digits = tokens[0].replace(/[^0-9]/g, '') || '0';
     return {
-      carryLine: digits.split('').map(() => '0').join(' '),
+      carryLine: digits.split('').map(() => '^0').join(' '),
       sumLine: digits.split('').join(' '),
       rawSum: digits
     };
@@ -300,11 +300,10 @@ function evaluateRegister(rawExpr, bixEnabled) {
   let acc = tokens[0] || '0';
   let lastCarryLine = '';
   let lastSumLine = '';
-
-  for (let i = 1; i !== tokens.length; i += 2) {
-    const op = tokens[i];
-    const rhs = tokens[i + 1] || '0';
-    const isMinus = (op === '−' || op === '-');
+for (let i = 1; i !== tokens.length; i += 2) {
+const op = tokens[i];
+const rhs = tokens[i + 1] || '0';
+const isMinus = (op === '−' || op === '-');
 const step = computeDualLevel(acc, rhs, isMinus);
 acc = step.rawSum;
 lastCarryLine = step.carryLine;
@@ -315,10 +314,12 @@ return { carryLine: lastCarryLine, sumLine: lastSumLine, rawSum: acc };
 let expr = '7777+3333';
 let memVal = '0';
 let bixEnabled = true;
+let invMode = false;
 const carryEl = document.getElementById('carry-digits');
 const exprTextEl = document.getElementById('expr-text');
 const sumEl = document.getElementById('sum-digits');
 const bixBtn = document.getElementById('bix-btn');
+const invBtn = document.getElementById('inv-btn');
 const stateLbl = document.getElementById('state-lbl');
 function syncUi(commit = false) {
 exprTextEl.textContent = expr || '0';
@@ -348,7 +349,7 @@ return;
 }
 if (act === 'clear') {
 expr = '';
-carryEl.textContent = '0';
+carryEl.textContent = '^0';
 exprTextEl.textContent = '0';
 sumEl.textContent = '0';
 } else if (act === 'back') {
@@ -356,8 +357,8 @@ expr = expr.slice(0, -1);
 syncUi(false);
 } else if (act === 'eval') {
 syncUi(true);
-} else if (act === 'sample7777') {
-expr = '7777+3333';
+} else if (act === 'invx') {
+expr = '1÷(' + (expr || '1') + ')';
 syncUi(false);
 } else if (act === 'mc') {
 memVal = '0';
@@ -366,6 +367,21 @@ expr += memVal;
 syncUi(false);
 } else if (act === 'mplus') {
 memVal = evaluateRegister(expr, bixEnabled).rawSum;
+} else if (act === 'mminus') {
+memVal = '0';
+} else if (act === 'toggleInv') {
+invMode = !invMode;
+invBtn.classList.toggle('inv-on', invMode);
+document.getElementById('fn-sin').textContent = invMode ? 'sin⁻¹' : 'sin';
+document.getElementById('fn-sin').setAttribute('data-ins', invMode ? 'sin⁻¹(' : 'sin(');
+document.getElementById('fn-cos').textContent = invMode ? 'cos⁻¹' : 'cos';
+document.getElementById('fn-cos').setAttribute('data-ins', invMode ? 'cos⁻¹(' : 'cos(');
+document.getElementById('fn-tan').textContent = invMode ? 'tan⁻¹' : 'tan';
+document.getElementById('fn-tan').setAttribute('data-ins', invMode ? 'tan⁻¹(' : 'tan(');
+document.getElementById('fn-ln').textContent = invMode ? 'eˣ' : 'ln';
+document.getElementById('fn-ln').setAttribute('data-ins', invMode ? 'e^(' : 'ln(');
+document.getElementById('fn-lg').textContent = invMode ? '10ˣ' : 'lg';
+document.getElementById('fn-lg').setAttribute('data-ins', invMode ? '10^(' : 'lg(');
 } else if (act === 'bixToggle') {
 bixEnabled = !bixEnabled;
 bixBtn.classList.remove('bix-on', 'bix-off');
