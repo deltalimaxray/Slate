@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>25x25x25 Braid Hypercube Maze — Two's Complement Seed &amp; Writable Cells</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0f1115;
+    color: #f1f5f9;
+    font-family: 'Segoe UI', Tahoma, monospace;
+    padding: 16px;
+    display: flex;
+    justify-content: center;
+  }
+  .layout {
+    max-width: 1020px;
+    width: 100%;
+    display: grid;
+    grid-template-columns: auto 340px;
+    gap: 16px;
+    align-items: start;
+  }
+  .panel {
+    background: #161920;
+    border: 1px solid #2b303a;
+    border-radius: 8px;
+    padding: 14px;
+    font-size: 12px;
+  }
+  h1 { font-size: 13px; color: #ff7a00; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+
+  input, button {
+    background: #1e222b;
+    color: #f1f5f9;
+    border: 1px solid #363c48;
+    padding: 6px 9px;
+    font-size: 11px;
+    border-radius: 4px;
+    font-family: inherit;
+  }
+  button { cursor: pointer; }
+  button:hover { border-color: #ff7a00; color: #ff7a00; }
+  button.active { background: #ff7a00; border-color: #ff7a00; color: #0f1115; font-weight: bold; }
+  button.green { border-color: #22c55e; color: #22c55e; }
+
+  canvas {
+    display: block;
+    background: #ffffff;
+    border: 2px solid #2b303a;
+    border-radius: 6px;
+  }
+
+  .stat-box {
+    background: #0d0f12;
+    border: 1px solid #232730;
+    padding: 8px;
+    border-radius: 4px;
+    margin-bottom: 8px;
+    line-height: 1.5;
+    font-size: 11px;
+  }
+  .notes-log {
+    max-height: 150px;
+    overflow-y: auto;
+    background: #0d0f12;
+    border: 1px solid #232730;
+    padding: 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    line-height: 1.45;
+  }
+</style>
+</head>
+<body>
+
+<div class="layout">
+  <div class="panel">
+    <h1>25×25×25 Braid Hypercube Maze (0 Dead Ends // 15,625 Cells)</h1>
+    <canvas id="maze" width="620" height="620"></canvas>
+  </div>
+
+  <div class="panel">
+    <h1>1. Alias Seed &amp; 16-Bit Two's Complement</h1>
+    <div class="row">
+      <label for="seed-in">Alias Seed:</label>
+      <input type="number" id="seed-in" value="600673" style="width:105px;">
+      <button type="button" id="b-gen" class="green">Build Maze</button>
+    </div>
+    <div class="row">
+      <button type="button" id="b-twos">Apply 2's Complement (65536)</button>
+      <button type="button" id="b-61936">Use 61936</button>
+    </div>
+    <div class="stat-box" id="seed-info"></div>
+
+    <h1>2. Hypercube Layer (Z-Axis: 0 to 24)</h1>
+    <div class="row">
+      <button type="button" id="b-zdown">Layer Z − 1</button>
+      <span id="z-lbl" style="font-weight:bold; color:#38bdf8;">Layer Z: 0 / 24</span>
+      <button type="button" id="b-zup">Layer Z + 1</button>
+    </div>
+    <div class="stat-box">
+      • <strong>Move:</strong> Arrow Keys / WASD (Green = Start, Red = Exit)<br>
+      • <strong>Multiplexer Braid:</strong> 0 dead ends (multiple routes)<br>
+      • <strong>Linear Cell ID:</strong> <span id="cell-id" style="color:#22c55e;">0</span> / 15,624
+    </div>
+
+    <h1>3. Write Message Inside Current Cell</h1>
+    <div class="row">
+      <input type="text" id="note-in" placeholder="Write message at current (X,Y,Z)..." style="flex:1;">
+      <button type="button" id="b-save-note" class="green">Write</button>
+    </div>
+    <div class="notes-log" id="notes-log">Move to any cell and write a note inside the hypercube...</div>
+  </div>
+</div>
+
+<script>
+const COLS = 25;
+const ROWS = 25;
+const LAYERS = 25; // 25^3 = 15,625 cells
+const CELL_PX = 24;
+const MARGIN = 10;
+
+const canvas = document.getElementById('maze');
+const ctx = canvas.getContext('2d');
+
+let currentAlias = 600673;
+let player = { x: 0, y: 0, z: 0 };
+let visited = new Set(['0,0,0']);
+const cellNotes = new Map(); // Stores written messages keyed by "x,y,z"
+let cube = new Array();
+
+// Deterministic PRNG seeded from 16-bit alias
+function makeRng(seed16) {
+  let s = (seed16 & 0xFFFF) || 1;
+  return function() {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+// 16-bit Two's Complement (mod 65536)
+function twosComplement16(n) {
+  const mod16 = ((n % 65536) + 65536) % 65536;
+  return (65536 - mod16) % 65536;
+}
+
+// Build a 25x25 layer with 0 dead ends (Braid Multiplexer Maze)
+function generateBraidLayer(seed16, zIndex) {
+  const rng = makeRng((seed16 + zIndex * 7919) & 0xFFFF);
+  const grid = new Array();
+  for (let y = 0; y < ROWS; y++) {
+    const row = new Array();
+    for (let x = 0; x < COLS; x++) {
+      // Walls: [Top, Right, Bottom, Left]
+      row.push({ x: x, y: y, visited: false, walls: new Array(true, true, true, true) });
+    }
+    grid.push(row);
+  }
+
+  // Step 1: Recursive Backtracker spanning tree
+  const stack = new Array();
+  const start = grid[0][0];
+  start.visited = true;
+  stack.push(start);
+
+  const dirs = new Array(
+    { dx: 0, dy: -1, w: 0, opp: 2 },
+    { dx: 1, dy:  0, w: 1, opp: 3 },
+    { dx: 0, dy:  1, w: 2, opp: 0 },
+    { dx: -1, dy: 0, w: 3, opp: 1 }
+  );
+
+  while (stack.length > 0) {
+    const curr = stack[stack.length - 1];
+    const neighbors = new Array();
+    for (let i = 0; i < dirs.length; i++) {
+      const nx = curr.x + dirs[i].dx;
+      const ny = curr.y + dirs[i].dy;
+      if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS && !grid[ny][nx].visited) {
+        neighbors.push(dirs[i]);
+      }
+    }
+
+    if (neighbors.length > 0) {
+      const pick = neighbors[Math.floor(rng() * neighbors.length)];
+      const next = grid[curr.y + pick.dy][curr.x + pick.dx];
+      curr.walls[pick.w] = false;
+      next.walls[pick.opp] = false;
+      next.visited = true;
+      stack.push(next);
+    } else {
+      stack.pop();
+    }
+  }
+
+  // Step 2: Remove 100% of dead ends -> 0 dead ends (Multiplexer Braid)
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const cell = grid[y][x];
+      const wallCount = cell.walls.filter(Boolean).length;
+      if (wallCount >= 3) {
+        const candidates = new Array();
+        for (let i = 0; i < dirs.length; i++) {
+          const nx = x + dirs[i].dx;
+          const ny = y + dirs[i].dy;
+          if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS && cell.walls[dirs[i].w]) {
+            candidates.push(dirs[i]);
+          }
+        }
+        if (candidates.length > 0) {
+          const openDir = candidates[Math.floor(rng() * candidates.length)];
+          cell.walls[openDir.w] = false;
+          grid[y + openDir.dy][x + openDir.dx].walls[openDir.opp] = false;
+        }
+      }
+    }
+  }
+
+  // Open single entrance (0,0) and single exit (24,24)
+  grid[0][0].walls[3] = false;
+  grid[ROWS - 1][COLS - 1].walls[1] = false;
+  return grid;
+}
+
+function buildHypercube(alias) {
+  currentAlias = alias;
+  const mod16 = ((alias % 65536) + 65536) % 65536;
+  const comp16 = twosComplement16(alias);
+
+  document.getElementById('seed-info').innerHTML =
+    'Alias Input: <strong>' + alias + '</strong><br>' +
+    '16-Bit Wrapped (mod 65536): <strong style="color:#38bdf8;">' + mod16 + '</strong><br>' +
+    '16-Bit 2\'s Complement: <strong style="color:#ff7a00;">' + comp16 + '</strong>';
+
+  cube = new Array();
+  for (let z = 0; z < LAYERS; z++) {
+    cube.push(generateBraidLayer(mod16, z));
+  }
+  player = { x: 0, y: 0, z: 0 };
+  visited = new Set(['0,0,0']);
+  updateHud();
+  drawLayer();
+}
+
+function updateHud() {
+  document.getElementById('z-lbl').textContent = 'Layer Z: ' + player.z + ' / ' + (LAYERS - 1);
+  const linearId = player.z * (COLS * ROWS) + player.y * COLS + player.x;
+  document.getElementById('cell-id').textContent = linearId.toLocaleString();
+}
+
+function drawLayer() {
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const grid = cube[player.z];
+  ctx.strokeStyle = '#000000';
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = 'round';
+
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const cell = grid[y][x];
+      const px = MARGIN + x * CELL_PX;
+      const py = MARGIN + y * CELL_PX;
+
+      // Highlight cells containing written notes
+      if (cellNotes.has(x + ',' + y + ',' + player.z)) {
+        ctx.fillStyle = 'rgba(255, 122, 0, 0.25)';
+        ctx.fillRect(px + 2, py + 2, CELL_PX - 4, CELL_PX - 4);
+      }
+
+      if (cell.walls[0]) { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + CELL_PX, py); ctx.stroke(); }
+      if (cell.walls[1]) { ctx.beginPath(); ctx.moveTo(px + CELL_PX, py); ctx.lineTo(px + CELL_PX, py + CELL_PX); ctx.stroke(); }
+      if (cell.walls[2]) { ctx.beginPath(); ctx.moveTo(px, py + CELL_PX); ctx.lineTo(px + CELL_PX, py + CELL_PX); ctx.stroke(); }
+      if (cell.walls[3]) { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, py + CELL_PX); ctx.stroke(); }
+    }
+  }
+
+  // Start Dot (Green) & Exit Dot (Red)
+  ctx.fillStyle = '#00a000';
+  ctx.beginPath();
+  ctx.arc(MARGIN + CELL_PX * 0.5, MARGIN + CELL_PX * 0.5, 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#e00000';
+  ctx.beginPath();
+  ctx.arc(MARGIN + (COLS - 0.5) * CELL_PX, MARGIN + (ROWS - 0.5) * CELL_PX, 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Player Marker (Blue)
+  ctx.fillStyle = '#1a88ff';
+  ctx.beginPath();
+  ctx.arc(MARGIN + (player.x + 0.5) * CELL_PX, MARGIN + (player.y + 0.5) * CELL_PX, 7, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+window.onkeydown = e => {
+  if (document.activeElement.tagName === 'INPUT') return;
+  const cell = cube[player.z][player.y][player.x];
+  let moved = false;
+
+  if ((e.key === 'ArrowUp' || e.key === 'w') && !cell.walls[0] && player.y > 0) { player.y--; moved = true; }
+  if ((e.key === 'ArrowRight' || e.key === 'd') && !cell.walls[1] && player.x < COLS - 1) { player.x++; moved = true; }
+  if ((e.key === 'ArrowDown' || e.key === 's') && !cell.walls[2] && player.y < ROWS - 1) { player.y++; moved = true; }
+if ((e.key === 'ArrowLeft' || e.key === 'a') && !cell.walls[3] && player.x > 0) { player.x--; moved = true; }
+if (moved) {
+e.preventDefault();
+visited.add(player.x + ',' + player.y + ',' + player.z);
+updateHud();
+drawLayer();
+}
+};
+document.getElementById('b-gen').onclick = () => {
+const val = parseInt(document.getElementById('seed-in').value, 10) || 600673;
+buildHypercube(val);
+};
+document.getElementById('b-twos').onclick = () => {
+const val = parseInt(document.getElementById('seed-in').value, 10) || 600673;
+const comp = twosComplement16(val);
+document.getElementById('seed-in').value = comp;
+buildHypercube(comp);
+};
+document.getElementById('b-61936').onclick = () => {
+document.getElementById('seed-in').value = 61936;
+buildHypercube(61936);
+};
+document.getElementById('b-zup').onclick = () => {
+if (player.z < LAYERS - 1) { player.z++; updateHud(); drawLayer(); }
+};
+document.getElementById('b-zdown').onclick = () => {
+if (player.z > 0) { player.z--; updateHud(); drawLayer(); }
+};
+document.getElementById('b-save-note').onclick = () => {
+const txt = document.getElementById('note-in').value.trim();
+if (!txt) return;
+const key = player.x + ',' + player.y + ',' + player.z;
+const linearId = player.z * (COLS * ROWS) + player.y * COLS + player.x;
+cellNotes.set(key, txt);
+document.getElementById('note-in').value = '';
+const log = document.getElementById('notes-log');
+log.innerHTML = '';
+cellNotes.forEach((v, k) => {
+const div = document.createElement('div');
+div.textContent = '[Cell ' + k + '] ' + v;
+log.appendChild(div);
+});
+drawLayer();
+};
+buildHypercube(600673);
+</script>
+</body>
+</html>
