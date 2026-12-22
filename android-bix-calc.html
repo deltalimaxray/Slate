@@ -224,8 +224,8 @@ function bixColumnOp(aStr, bStr, isMinus) {
   const cleanA = aStr.replace(/[^0-9]/g, '') || '0';
   const cleanB = bStr.replace(/[^0-9]/g, '') || '0';
   const width = Math.max(cleanA.length, cleanB.length);
-  const padA = cleanA.padEnd(width, '0');
-  const padB = cleanB.padEnd(width, '0');
+  const padA = cleanA.padStart(width, '0');
+  const padB = cleanB.padStart(width, '0');
 
   let out = '';
   for (let i = 0; i < width; i++) {
@@ -236,6 +236,7 @@ function bixColumnOp(aStr, bStr, isMinus) {
   }
   return out;
 }
+
 
   const aFracRaw = aParts[1] || '';
   const bFracRaw = bParts[1] || '';
