@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Three-Body Rubik Cube — 6-Face In/Out Portals &amp; Seed Permutations</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #111317; color: #f1f5f9; font-family: 'Segoe UI', Tahoma, monospace; overflow: hidden; user-select: none; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+
+  #hud { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; pointer-events: none; gap: 12px; z-index: 10; }
+  .panel { background: rgba(20, 22, 25, 0.94); border: 1px solid #2b303a; border-radius: 6px; padding: 12px; pointer-events: auto; font-size: 12px; }
+  h1 { font-size: 12px; color: #ff7a00; letter-spacing: 0.06em; margin-bottom: 8px; text-transform: uppercase; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 6px; }
+
+  button { background: #1a1d24; color: #f1f5f9; border: 1px solid #363c48; padding: 5px 9px; font-size: 11px; border-radius: 4px; font-family: inherit; cursor: pointer; }
+  button:hover { border-color: #ff7a00; color: #ff7a00; }
+  button.active { background: #ff7a00; border-color: #ff7a00; color: #111317; font-weight: bold; }
+  button.green { border-color: #22c55e; color: #22c55e; }
+
+  .stat-grid { display: grid; grid-template-columns: 145px 1fr; gap: 4px 8px; font-size: 11px; background: #0d0f12; padding: 8px; border-radius: 4px; border: 1px solid #232730; }
+  .lbl { color: #94a3b8; }
+  .val { color: #38bdf8; font-weight: bold; }
+
+  #bottom-bar { position: absolute; bottom: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; gap: 12px; pointer-events: none; z-index: 10; }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div class="panel" style="width: 450px;">
+    <h1>3D Three-Body Rubik Cube // 6-Face In &amp; Out Portals</h1>
+    <div class="row">
+      <button type="button" id="b-hold">Hold Rotation: OFF</button>
+      <button type="button" id="b-size">Grid: 3×3 (54 Tiles)</button>
+      <button type="button" id="b-pulse" class="green">Fire 6-Face In/Out Pulse</button>
+    </div>
+    <div class="row">
+      <button type="button" data-twist="0">Twist TOP (+Y)</button>
+      <button type="button" data-twist="1">Twist FRONT (+Z)</button>
+      <button type="button" data-twist="2">Twist RIGHT (+X)</button>
+      <button type="button" id="b-reset">Reset Seed</button>
+    </div>
+    <div class="stat-grid">
+      <span class="lbl">Active 16-Bit Seed:</span><span class="val" id="seed-val" style="color:#ff7a00;">600673 (mod 65536 = 10849)</span>
+      <span class="lbl">Outer Cubies / Tiles:</span><span class="val" id="piece-val">26 cubies / 54 face tiles</span>
+      <span class="lbl">3-Body Core Status:</span><span class="val" style="color:#22c55e;">3 Figure-8 Nodes Orbiting Inside</span>
+    </div>
+  </div>
+
+  <div class="panel" style="width: 330px;">
+    <h1>6-Face In / Out Portal Routing</h1>
+    <div style="font-size:11px; color:#cbd5e1; line-height:1.5; background:#0d0f12; padding:8px; border-radius:4px; border:1px solid #232730;">
+      • <strong style="color:#22c55e;">IN [+Z FRONT]</strong> &rarr; Three-Body Core &rarr; <strong style="color:#ff7a00;">OUT [-Z BACK]</strong><br>
+      • <strong style="color:#22c55e;">IN [+X RIGHT]</strong> &rarr; Three-Body Core &rarr; <strong style="color:#ff7a00;">OUT [-X LEFT]</strong><br>
+      • <strong style="color:#22c55e;">IN [+Y TOP]</strong> &rarr; Three-Body Core &rarr; <strong style="color:#ff7a00;">OUT [-Y BOTTOM]</strong><br>
+      • Drag canvas to rotate; click <strong>Hold Rotation</strong> to freeze
+    </div>
+  </div>
+</div>
+
+<div id="bottom-bar">
+  <div class="panel" style="width: 450px;">
+    <h1>Piece Breakdown &amp; Seed Permutation Formula</h1>
+    <div id="formula-box" style="font-size:11px; color:#94a3b8; line-height:1.45;">
+      3×3×3: 6 centers + 12 edges + 8 corners = 26 outer pieces (54 stickers).<br>
+      Each twist shifts face colors and updates Seed = ((Seed × 1664525) + FaceID) mod 65536.
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+
+let rotY = 0.55, rotX = 0.42, zoom = 1.45, dragging = false, lx = 0, ly = 0;
+let holdSpin = false;
+let gridN = 3; // Toggles between 3x3 (Rubik) and 5x5 (25 tiles/face)
+let seedAlias = 600673;
+let seed16 = seedAlias & 0xFFFF;
+
+window.onresize = () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; };
+canvas.onmousedown = e => { dragging = true; lx = e.clientX; ly = e.clientY; };
+window.onmouseup = () => dragging = false;
+window.onmousemove = e => {
+  if (dragging) {
+    rotY += (e.clientX - lx) * 0.006;
+    rotX = Math.max(-1.4, Math.min(1.4, rotX + (e.clientY - ly) * 0.006));
+    lx = e.clientX; ly = e.clientY;
+  }
+};
+canvas.onwheel = e => zoom = Math.max(0.6, Math.min(3.2, zoom - e.deltaY * 0.0012));
+
+function project(x, y, z) {
+  const cy = Math.cos(rotY), sy = Math.sin(rotY);
+  const cx = Math.cos(rotX), sx = Math.sin(rotX);
+  const x1 = x * cy - z * sy;
+  const z1 = z * cy + x * sy;
+  const y2 = y * cx - z1 * sx;
+  const z2 = z1 * cx + y * sx;
+  const fov = 500 * zoom;
+  const scale = fov / (fov + z2 + 340);
+  return { sx: W / 2 + x1 * scale, sy: H / 2 + y2 * scale, z: z2, scale: scale };
+}
+
+// 6 Cube Faces: Top(+Y), Front(+Z), Right(+X), Bottom(-Y), Back(-Z), Left(-X)
+const FACE_PALETTE = new Array('#f8fafc', '#22c55e', '#ef4444', '#facc15', '#38bdf8', '#ff7a00');
+const FACE_NAMES   = new Array('TOP (+Y)', 'FRONT (+Z)', 'RIGHT (+X)', 'BOTTOM (-Y)', 'BACK (-Z)', 'LEFT (-X)');
+let faces = new Array();
+
+function initFaces(n) {
+  faces = new Array();
+  for (let f = 0; f < 6; f++) {
+    const tiles = new Array();
+    for (let i = 0; i < n * n; i++) tiles.push(FACE_PALETTE[f]);
+    faces.push(tiles);
+  }
+}
+initFaces(gridN);
+
+function updateStats() {
+  const outerCubies = (gridN * gridN * gridN) - Math.pow(Math.max(0, gridN - 2), 3);
+  const totalTiles = 6 * gridN * gridN;
+  document.getElementById('seed-val').textContent = seedAlias + ' (16-bit: ' + seed16 + ')';
+  document.getElementById('piece-val').textContent = outerCubies + ' outer pieces / ' + totalTiles + ' tiles';
+  if (gridN === 3) {
+    document.getElementById('formula-box').innerHTML =
+      '3×3×3: 6 centers + 12 edges + 8 corners = 26 outer pieces (54 stickers).<br>' +
+      'For 25×25×25: 3,602 outer shell pieces (3,750 stickers) &amp; 15,625 total cells.';
+  } else {
+    document.getElementById('formula-box').innerHTML =
+      '5×5×5 (25 tiles/face): 6 centers + 48 face + 36 edges + 8 corners = 98 outer pieces (150 tiles).<br>' +
+      'Scaling to 25×25×25 yields 625 tiles/face (3,750 total) &amp; 15,625 total volume cells.';
+  }
+}
+
+// Rotate a face clockwise and cycle adjacent edge strips + update 16-bit seed
+function twistFace(faceIdx) {
+  const n = gridN;
+  const old = faces[faceIdx].slice();
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      faces[faceIdx][c * n + (n - 1 - r)] = old[r * n + c];
+    }
+  }
+  // Cycle top row across the 4 side faces to show live Rubik permutation
+  const sideOrder = new Array(1, 2, 4, 5);
+  const savedRow = new Array();
+  for (let c = 0; c < n; c++) savedRow.push(faces[sideOrder[0]][c]);
+  for (let s = 0; s < 3; s++) {
+    for (let c = 0; c < n; c++) {
+      faces[sideOrder[s]][c] = faces[sideOrder[s + 1]][c];
+    }
+  }
+  for (let c = 0; c < n; c++) faces[sideOrder[3]][c] = savedRow[c];
+
+  // Deterministic seed permutation update
+  seed16 = ((seed16 * 1664525) + (faceIdx + 1) * 1013904223) & 0xFFFF;
+  seedAlias = seed16;
+  updateStats();
+  spawnFacePortals();
+}
+
+// 6-Face In/Out Portal Vectors passing through the internal Three-Body Core
+const portalVectors = new Array();
+function spawnFacePortals() {
+  const S = 105;
+  const pairs = new Array(
+    { start: [0, 0,  S], end: [0, 0, -S], col: '#22c55e' }, // Front IN -> Back OUT
+    { start: [ S, 0, 0], end: [-S, 0, 0], col: '#ff7a00' }, // Right IN -> Left OUT
+    { start: [0, -S, 0], end: [0,  S, 0], col: '#38bdf8' }  // Top IN   -> Bottom OUT
+  );
+  for (let i = 0; i < pairs.length; i++) {
+    portalVectors.push({
+      sx: pairs[i].start[0], sy: pairs[i].start[1], sz: pairs[i].start[2],
+      ex: pairs[i].end[0],   ey: pairs[i].end[1],   ez: pairs[i].end[2],
+      t: 0,
+      col: pairs[i].col
+    });
+  }
+}
+spawnFacePortals();
+
+// Controls
+document.getElementById('b-hold').onclick = e => {
+  holdSpin = !holdSpin;
+  e.target.classList.toggle('active', holdSpin);
+  e.target.textContent = 'Hold Rotation: ' + (holdSpin ? 'ON (LOCKED)' : 'OFF');
+};
+
+document.getElementById('b-size').onclick = e => {
+  gridN = (gridN === 3) ? 5 : 3;
+  e.target.textContent = gridN === 3 ? 'Grid: 3×3 (54 Tiles)' : 'Grid: 5×5 (25/Face)';
+  initFaces(gridN);
+  updateStats();
+};
+
+document.getElementById('b-pulse').onclick = spawnFacePortals;
+
+document.getElementById('b-reset').onclick = () => {
+  seedAlias = 600673;
+  seed16 = seedAlias & 0xFFFF;
+  initFaces(gridN);
+  updateStats();
+};
+
+const twistBtns = document.querySelectorAll('[data-twist]');
+for (let i = 0; i < twistBtns.length; i++) {
+  twistBtns[i].onclick = () => twistFace(parseInt(twistBtns[i].getAttribute('data-twist'), 10));
+}
+
+// Helper to map (face, u, v) onto 3D cube coordinates
+function facePoint(f, u, v, half) {
+  if (f === 0) return [u, -half, v];  // Top (+Y up is -Y in canvas)
+  if (f === 1) return [u, v, half];   // Front (+Z)
+  if (f === 2) return [half, v, -u];  // Right (+X)
+  if (f === 3) return [u, half, -v];  // Bottom
+  if (f === 4) return [-u, v, -half]; // Back (-Z)
+  return [-half, v, u];               // Left (-X)
+}
+
+let phase = 0;
+function draw() {
+  requestAnimationFrame(draw);
+  if (!dragging && !holdSpin) rotY += 0.006;
+  phase += 0.035;
+
+  ctx.fillStyle = '#111317';
+ctx.fillRect(0, 0, W, H);
+const half = 105;
+// 1. Draw Internal Three-Body Figure-8 Orbiting Nodes inside the Cube
+const bodies = new Array(
+{ x: Math.sin(phase) * 48, y: Math.sin(phase * 2) * 24, z: Math.cos(phase) * 48, col: '#ff7a00' },
+{ x: Math.sin(phase + 2.09) * 48, y: Math.sin((phase + 2.09) * 2) * 24, z: Math.cos(phase + 2.09) * 48, col: '#22c55e' },
+{ x: Math.sin(phase + 4.18) * 48, y: Math.sin((phase + 4.18) * 2) * 24, z: Math.cos(phase + 4.18) * 48, col: '#38bdf8' }
+);
+// Connect Three-Body Triangle
+ctx.beginPath();
+for (let b = 0; b < bodies.length; b++) {
+const bp = project(bodies[b].x, bodies[b].y, bodies[b].z);
+if (b === 0) ctx.moveTo(bp.sx, bp.sy); else ctx.lineTo(bp.sx, bp.sy);
+}
+ctx.closePath();
+ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+ctx.lineWidth = 1.2;
+ctx.stroke();
+for (let b = 0; b < bodies.length; b++) {
+const bp = project(bodies[b].x, bodies[b].y, bodies[b].z);
+ctx.beginPath();
+ctx.arc(bp.sx, bp.sy, 6 * bp.scale, 0, Math.PI * 2);
+ctx.fillStyle = bodies[b].col;
+ctx.fill();
+}
+// 2. Draw Translucent Rubik Tiles on All 6 Faces (Sorted Back-to-Front)
+const quads = new Array();
+const step = (half * 2) / gridN;
+const pad = step * 0.08;
+for (let f = 0; f < 6; f++) {
+for (let r = 0; r < gridN; r++) {
+for (let c = 0; c < gridN; c++) {
+const u0 = -half + c * step + pad;
+const v0 = -half + r * step + pad;
+const u1 = u0 + step - pad * 2;
+const v1 = v0 + step - pad * 2;
+const c0 = facePoint(f, u0, v0, half);
+const c1 = facePoint(f, u1, v0, half);
+const c2 = facePoint(f, u1, v1, half);
+const c3 = facePoint(f, u0, v1, half);
+const p0 = project(c0[0], c0[1], c0[2]);
+const p1 = project(c1[0], c1[1], c1[2]);
+const p2 = project(c2[0], c2[1], c2[2]);
+const p3 = project(c3[0], c3[1], c3[2]);
+const avgZ = (p0.z + p1.z + p2.z + p3.z) / 4;
+quads.push({
+pts: new Array(p0, p1, p2, p3),
+avgZ: avgZ,
+color: faces[f][r * gridN + c]
+});
+}
+}
+}
+quads.sort((a, b) => b.avgZ - a.avgZ);
+for (let q = 0; q < quads.length; q++) {
+const item = quads[q];
+ctx.beginPath();
+ctx.moveTo(item.pts[0].sx, item.pts[0].sy);
+ctx.lineTo(item.pts[1].sx, item.pts[1].sy);
+ctx.lineTo(item.pts[2].sx, item.pts[2].sy);
+ctx.lineTo(item.pts[3].sx, item.pts[3].sy);
+ctx.closePath();
+ctx.fillStyle = item.color;
+ctx.globalAlpha = 0.24; // Translucent so internal Three-Body core remains visible
+ctx.fill();
+ctx.globalAlpha = 0.75;
+ctx.strokeStyle = item.color;
+ctx.lineWidth = 1.1;
+ctx.stroke();
+ctx.globalAlpha = 1.0;
+}
+// 3. Draw 6-Face In/Out Portal Vectors Crossing Through the Core
+for (let i = portalVectors.length - 1; i >= 0; i--) {
+const pv = portalVectors[i];
+pv.t += 0.016;
+if (pv.t >= 1.0) {
+portalVectors.splice(i, 1);
+continue;
+}
+const cx = pv.sx + (pv.ex - pv.sx) * pv.t;
+const cy = pv.sy + (pv.ey - pv.sy) * pv.t;
+const cz = pv.sz + (pv.ez - pv.sz) * pv.t;
+const pp = project(cx, cy, cz);
+ctx.beginPath();
+ctx.arc(pp.sx, pp.sy, 4.5 * pp.scale, 0, Math.PI * 2);
+ctx.fillStyle = '#ffffff';
+ctx.fill();
+ctx.strokeStyle = pv.col;
+ctx.lineWidth = 2;
+ctx.stroke();
+}
+}
+updateStats();
+draw();
+</script>
+</body>
+</html>
