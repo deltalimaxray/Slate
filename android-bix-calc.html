@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Android BIX Calculator</title>
- <!-- thanks to Google A.I. -->
+<title>Android BIX Calculator — Carryless Digit-by-Digit Mode</title>
+<!-- thanks to Google A.I. -->
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -20,7 +20,6 @@
     overflow: hidden;
   }
 
-  /* Display Area */
   #display-wrap {
     flex: 1;
     display: flex;
@@ -69,7 +68,6 @@
   }
   #res-line::-webkit-scrollbar { display: none; }
 
-  /* 6 Rows x 7 Columns Keypad Grid */
   #keypad {
     display: grid;
     grid-template-columns: repeat(7, 1fr);
@@ -97,9 +95,9 @@
 
   button.op { color: #5b8def; font-size: clamp(16px, 2.3vw, 22px); }
   button.fn { color: #d1d5db; font-size: clamp(14px, 2vw, 19px); }
-  button.bix-neg { color: #ff7a00; }
+  button.bix-plus-on { background: #1e3a8a; color: #93c5fd; font-weight: 600; }
+  button.bix-minus-on { background: #7c2d12; color: #fdba74; font-weight: 600; }
 
-  /* Tall Blue Equals Pill Spanning Rows 5 & 6 in Column 7 */
   button.eq {
     grid-column: 7;
     grid-row: 5 / 7;
@@ -116,12 +114,11 @@
 <body>
 
 <div id="display-wrap">
-  <div id="expr-line"><span id="expr-text">0</span><span class="blink-cursor">|</span></div>
+  <div id="expr-line"><span class="blink-cursor">|</span><span id="expr-text">0</span></div>
   <div id="res-line"></div>
 </div>
 
 <div id="keypad">
-  <!-- Row 1 -->
   <button type="button" class="key fn" data-ins="(">(</button>
   <button type="button" class="key fn" data-ins=")">)</button>
   <button type="button" class="key fn" data-act="invx">1/x</button>
@@ -130,7 +127,6 @@
   <button type="button" class="key fn" data-act="mminus">M−</button>
   <button type="button" class="key fn" data-act="mr">MR</button>
 
-  <!-- Row 2 -->
   <button type="button" class="key fn" data-ins="^2">x²</button>
   <button type="button" class="key fn" data-ins="^3">x³</button>
   <button type="button" class="key fn" data-ins="^">xʸ</button>
@@ -139,7 +135,6 @@
   <button type="button" class="key op" data-ins="×">×</button>
   <button type="button" class="key op" data-act="back">⌫</button>
 
-  <!-- Row 3 -->
   <button type="button" class="key fn" data-ins="!">x!</button>
   <button type="button" class="key fn" data-ins="√(">√</button>
   <button type="button" class="key fn" data-ins="ʸ√(">ʸ√x</button>
@@ -148,7 +143,6 @@
   <button type="button" class="key" data-ins="9">9</button>
   <button type="button" class="key op" data-ins="−">−</button>
 
-  <!-- Row 4 -->
   <button type="button" class="key fn" data-ins="e">e</button>
   <button type="button" class="key fn" data-ins="ln(">ln</button>
   <button type="button" class="key fn" data-ins="lg(">lg</button>
@@ -157,7 +151,6 @@
   <button type="button" class="key" data-ins="6">6</button>
   <button type="button" class="key op" data-ins="+">+</button>
 
-  <!-- Row 5 -->
   <button type="button" class="key fn" data-ins="sin(">sin</button>
   <button type="button" class="key fn" data-ins="cos(">cos</button>
   <button type="button" class="key fn" data-ins="tan(">tan</button>
@@ -166,7 +159,6 @@
   <button type="button" class="key" data-ins="3">3</button>
   <button type="button" class="key eq" data-act="eval">=</button>
 
-  <!-- Row 6 (Single alternating BIX + / BIX - button in Rad slot) -->
   <button type="button" class="key fn" data-act="toggleInv">Inv</button>
   <button type="button" class="key op" id="bix-btn" data-act="bixToggle">BIX +</button>
   <button type="button" class="key fn" data-ins="π">π</button>
@@ -224,10 +216,65 @@ function bigSqrt(x) {
   return guess;
 }
 
+// =========================================================================
+// BIX CARRYLESS DIGIT-BY-DIGIT ARITHMETIC (e.g., 7777 + 3333 = 0000, 9 + 9 = 8)
+// =========================================================================
+function bixColumnOp(aStr, bStr, isMinus) {
+  const aParts = aStr.replace(/,/g, '').split('.');
+  const bParts = bStr.replace(/,/g, '').split('.');
+
+  const maxInt = Math.max(aParts[0].length, bParts[0].length);
+  const aInt = aParts[0].padStart(maxInt, '0');
+  const bInt = bParts[0].padStart(maxInt, '0');
+
+  let outInt = '';
+  for (let i = 0; i < maxInt; i++) {
+    const da = parseInt(aInt[i], 10) || 0;
+    const db = parseInt(bInt[i], 10) || 0;
+    const digit = isMinus ? ((da - db + 10) % 10) : ((da + db) % 10);
+    outInt += digit.toString();
+  }
+
+  const aFracRaw = aParts[1] || '';
+  const bFracRaw = bParts[1] || '';
+  const maxFrac = Math.max(aFracRaw.length, bFracRaw.length);
+  if (maxFrac === 0) return outInt;
+
+  const aFrac = aFracRaw.padEnd(maxFrac, '0');
+  const bFrac = bFracRaw.padEnd(maxFrac, '0');
+  let outFrac = '';
+  for (let j = 0; j < maxFrac; j++) {
+    const da = parseInt(aFrac[j], 10) || 0;
+    const db = parseInt(bFrac[j], 10) || 0;
+    const digit = isMinus ? ((da - db + 10) % 10) : ((da + db) % 10);
+    outFrac += digit.toString();
+  }
+  return outInt + '.' + outFrac;
+}
+
+function tryEvaluateBixChain(rawExpr, forceMinus) {
+  const clean = rawExpr.replace(/,/g, '').replace(/\s+/g, '');
+  if (!/^[0-9.+−-]+$/.test(clean)) return null;
+  const tokens = clean.split(/([+−-])/);
+  if (tokens.length < 3) return null;
+
+  let acc = tokens[0];
+  if (!acc || !/^\d+(\.\d+)?$/.test(acc)) return null;
+
+  for (let i = 1; i < tokens.length; i += 2) {
+    const op = tokens[i];
+    const nextNum = tokens[i + 1];
+    if (!nextNum || !/^\d+(\.\d+)?$/.test(nextNum)) return null;
+    const useMinus = forceMinus || (op === '−' || op === '-');
+    acc = bixColumnOp(acc, nextNum, useMinus);
+  }
+  return acc;
+}
+
 const PI_BIG = bigFromDecimalStr('3.14159265358979323846264338327950288419716939937510');
 const E_BIG  = bigFromDecimalStr('2.71828182845904523536028747135266249775724709369995');
 
-function evaluateExpression(rawExpr) {
+function evaluateStandard(rawExpr) {
   let s = rawExpr.replace(/,/g, '').replace(/\s+/g, '');
   if (!s) return 0n;
 
@@ -248,67 +295,63 @@ function evaluateExpression(rawExpr) {
 
   function parseMulDiv() {
     let left = parsePow();
-    while (pos < s.length && (s[pos] === '×' || s[pos] === '*' || s[pos] === '÷' || s[pos] === '/')) {
-      const op = s[pos++];
-      const right = parsePow();
-      left = (op === '×' || op === '*') ? bigMul(left, right) : bigDiv(left, right);
-    }
-    return left;
-  }
-
-  function parsePow() {
-    let base = parseUnary();
-    if (pos < s.length && s[pos] === '^') {
-      pos++;
-      const exp = parsePow();
-      const expNum = Number(exp) / Number(SCALE);
-      if (Number.isInteger(expNum) && expNum >= 0 && expNum <= 64) {
-        let res = SCALE;
-        for (let i = 0; i < expNum; i++) res = bigMul(res, base);
-        return res;
-      }
-      const bFloat = Number(base) / Number(SCALE);
-      return bigFromDecimalStr(Math.pow(bFloat, expNum).toPrecision(16));
-    }
-    return base;
-  }
-
-  function parseUnary() {
-    if (s[pos] === '−' || s[pos] === '-') { pos++; return -parseUnary(); }
-    if (s[pos] === '+') { pos++; return parseUnary(); }
-    if (s[pos] === '√') {
-      pos++;
-      return bigSqrt(parseUnary());
-    }
-    return parsePostfix();
-  }
-
-  function parsePostfix() {
-    let val = parsePrimary();
-    while (pos < s.length && (s[pos] === '!' || s[pos] === '%')) {
-      const op = s[pos++];
-      if (op === '%') {
-        val = val / 100n;
-      } else if (op === '!') {
-        const n = Number(val / SCALE);
-        if (n < 0 || n > 170) throw new Error('RANGE');
-        let fact = 1n;
-        for (let k = 2; k <= n; k++) fact *= BigInt(k);
-        val = fact * SCALE;
-      }
-    }
-    return val;
-  }
-
-  function parsePrimary() {
-    if (s[pos] === '(') {
-      pos++;
-      const inner = parseAddSub();
-      if (s[pos] === ')') pos++;
-      return inner;
-    }
-    if (s[pos] === 'π') { pos++; return PI_BIG; }
-    if (s[pos] === 'e') { pos++; return E_BIG; }
+while (pos < s.length && (s[pos] === '×' || s[pos] === '' || s[pos] === '÷' || s[pos] === '/')) {
+const op = s[pos++];
+const right = parsePow();
+left = (op === '×' || op === '') ? bigMul(left, right) : bigDiv(left, right);
+}
+return left;
+}
+function parsePow() {
+let base = parseUnary();
+if (pos < s.length && s[pos] === '^') {
+pos++;
+const exp = parsePow();
+const expNum = Number(exp) / Number(SCALE);
+if (Number.isInteger(expNum) && expNum >= 0 && expNum <= 64) {
+let res = SCALE;
+for (let i = 0; i < expNum; i++) res = bigMul(res, base);
+return res;
+}
+const bFloat = Number(base) / Number(SCALE);
+return bigFromDecimalStr(Math.pow(bFloat, expNum).toPrecision(16));
+}
+return base;
+}
+function parseUnary() {
+if (s[pos] === '−' || s[pos] === '-') { pos++; return -parseUnary(); }
+if (s[pos] === '+') { pos++; return parseUnary(); }
+if (s[pos] === '√') {
+pos++;
+return bigSqrt(parseUnary());
+}
+return parsePostfix();
+}
+function parsePostfix() {
+let val = parsePrimary();
+while (pos < s.length && (s[pos] === '!' || s[pos] === '%')) {
+const op = s[pos++];
+if (op === '%') {
+val = val / 100n;
+} else if (op === '!') {
+const n = Number(val / SCALE);
+if (n < 0 || n > 170) throw new Error('RANGE');
+let fact = 1n;
+for (let k = 2; k <= n; k++) fact *= BigInt(k);
+val = fact * SCALE;
+}
+}
+return val;
+}
+function parsePrimary() {
+if (s[pos] === '(') {
+pos++;
+const inner = parseAddSub();
+if (s[pos] === ')') pos++;
+return inner;
+}
+if (s[pos] === 'π') { pos++; return PI_BIG; }
+if (s[pos] === 'e') { pos++; return E_BIG; }
 const funcs = new Array('sin(', 'cos(', 'tan(', 'ln(', 'lg(');
 for (let i = 0; i < funcs.length; i++) {
 const fn = funcs[i];
@@ -337,21 +380,48 @@ return res;
 }
 let expr = '';
 let memVal = 0n;
-let bixIsPlus = true;
+// 0 = Standard Math, 1 = BIX + (Carryless Add), 2 = BIX - (Carryless Sub)
+let bixMode = 1;
 const exprTextEl = document.getElementById('expr-text');
 const resEl = document.getElementById('res-line');
 const bixBtn = document.getElementById('bix-btn');
+function syncBixButton() {
+bixBtn.classList.remove('bix-plus-on', 'bix-minus-on');
+if (bixMode === 1) {
+bixBtn.textContent = 'BIX +';
+bixBtn.classList.add('bix-plus-on');
+} else if (bixMode === 2) {
+bixBtn.textContent = 'BIX −';
+bixBtn.classList.add('bix-minus-on');
+} else {
+bixBtn.textContent = 'BIX OFF';
+}
+}
+syncBixButton();
 function refreshDisplay(commitEval = false) {
 exprTextEl.textContent = expr || '0';
 if (!expr) {
 resEl.textContent = '';
 return;
 }
+if (bixMode !== 0) {
+const bixOut = tryEvaluateBixChain(expr, bixMode === 2);
+if (bixOut !== null) {
+if (commitEval) {
+expr = bixOut;
+exprTextEl.textContent = expr;
+resEl.textContent = '';
+} else {
+resEl.textContent = bixOut;
+}
+return;
+}
+}
 try {
 const openCnt = expr.split('(').length - 1;
 const closeCnt = expr.split(')').length - 1;
 const balanced = expr + ')'.repeat(Math.max(0, openCnt - closeCnt));
-const val = evaluateExpression(balanced);
+const val = evaluateStandard(balanced);
 const formatted = bigToFormattedStr(val, 38);
 if (commitEval) {
 expr = formatted;
@@ -396,21 +466,12 @@ memVal = 0n;
 expr += bigToFormattedStr(memVal, 38);
 refreshDisplay(false);
 } else if (act === 'mplus') {
-try { memVal += evaluateExpression(expr || '0'); } catch (err) {}
+try { memVal += evaluateStandard(expr || '0'); } catch (err) {}
 } else if (act === 'mminus') {
-try { memVal -= evaluateExpression(expr || '0'); } catch (err) {}
+try { memVal -= evaluateStandard(expr || '0'); } catch (err) {}
 } else if (act === 'bixToggle') {
-if (bixIsPlus) {
-expr = '(' + (expr || '0') + ')+1';
-bixIsPlus = false;
-bixBtn.textContent = 'BIX −';
-bixBtn.classList.add('bix-neg');
-} else {
-expr = '(' + (expr || '0') + ')−1';
-bixIsPlus = true;
-bixBtn.textContent = 'BIX +';
-bixBtn.classList.remove('bix-neg');
-}
+bixMode = (bixMode === 1) ? 2 : (bixMode === 2 ? 0 : 1);
+syncBixButton();
 refreshDisplay(false);
 }
 };
