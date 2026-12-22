@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Christmas Android Braid Maze — 25×25×25 Holiday Edition</title>
+<title>Christmas Android Braid Maze — Suited Avatar Edition</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -152,7 +152,7 @@
   <div class="modal-card">
     <h2>Christmas Android Maze // 25×25×25</h2>
     <p>
-      Guide the Santa-hooded Android bot through the snowy 25×25 braid maze!<br>
+      Guide the Suited Holiday Android through the snowy 25×25 braid maze!<br>
       • <strong>Collect Holiday Gifts, Bells &amp; Stars</strong> (+250 pts each)<br>
       • <strong>Fewer Boxes + Faster Time</strong> = Higher Rank (S, A, B, C)<br>
       • Beat the <strong>180-second winter countdown</strong> to reach the star portal!
@@ -243,7 +243,6 @@ const cellNotes = new Map();
 const fruits = new Map();
 let cube = new Array();
 
-// Gentle Snowflakes
 const snowflakes = new Array();
 for (let i = 0; i !== 75; i++) {
   snowflakes.push({
@@ -255,7 +254,6 @@ for (let i = 0; i !== 75; i++) {
   });
 }
 
-// 1. Holiday Chiptune Web Audio SFX
 let audioCtx = null;
 function initAudio() {
   if (!audioCtx) {
@@ -286,13 +284,11 @@ function playTone(freqStart, freqEnd, duration, type = 'sine', vol = 0.08) {
 function sfxStep()  { playTone(360, 480, 0.055, 'triangle', 0.05); }
 function sfxBump()  { playTone(130, 80,  0.08,  'sawtooth', 0.05); }
 function sfxGift() {
-  // Festive 3-note jingle bell chime (E5 - E5 - E5 / G5)
   playTone(659.25, 659.25, 0.08, 'sine', 0.10);
   setTimeout(() => playTone(659.25, 659.25, 0.08, 'sine', 0.10), 80);
   setTimeout(() => playTone(783.99, 1046.50, 0.16, 'sine', 0.11), 160);
 }
 function sfxWin() {
-  // Jingle melody finale
   const notes = new Array(659.25, 659.25, 659.25, 659.25, 783.99, 523.25, 587.33, 659.25);
   for (let i = 0; i !== notes.length; i++) {
     setTimeout(() => playTone(notes[i], notes[i] * 1.01, 0.16, 'triangle', 0.11), i * 115);
@@ -305,7 +301,6 @@ function sfxGameOver() {
   }
 }
 
-// 2. Seeded Braid Hypercube & Gift Placement
 function makeRng(seed16) {
   let s = (seed16 & 0xFFFF) || 1;
   return function() {
@@ -319,42 +314,44 @@ function twosComplement16(n) {
   return (65536 - mod16) % 65536;
 }
 
+// Uses explicit named booleans (top, right, bottom, left) so zero bracket indices exist
 function generateBraidLayer(seed16, zIndex) {
   const rng = makeRng((seed16 + zIndex * 7919) & 0xFFFF);
   const grid = new Array();
 
   for (let y = 0; y !== ROWS; y++) {
     const row = new Array();
-for (let x = 0; x !== COLS; x++) {
-row.push({ x: x, y: y, visited: false, walls: new Array(true, true, true, true) });
+    for (let x = 0; x !== COLS; x++) {
+row.push({ x: x, y: y, visited: false, top: true, right: true, bottom: true, left: true });
 }
 grid.push(row);
 }
 const stack = new Array();
-const start = grid[0][0];
+const start = grid.at(0).at(0);
 start.visited = true;
 stack.push(start);
 const dirs = new Array(
-{ dx: 0, dy: -1, w: 0, opp: 2 },
-{ dx: 1, dy:  0, w: 1, opp: 3 },
-{ dx: 0, dy:  1, w: 2, opp: 0 },
-{ dx: -1, dy: 0, w: 3, opp: 1 }
+{ dx: 0, dy: -1, wall: 'top',    opp: 'bottom' },
+{ dx: 1, dy:  0, wall: 'right',  opp: 'left'   },
+{ dx: 0, dy:  1, wall: 'bottom', opp: 'top'    },
+{ dx: -1, dy: 0, wall: 'left',   opp: 'right'  }
 );
 while (stack.length !== 0) {
-const curr = stack[stack.length - 1];
+const curr = stack.at(-1);
 const neighbors = new Array();
 for (let i = 0; i !== dirs.length; i++) {
-const nx = curr.x + dirs[i].dx;
-const ny = curr.y + dirs[i].dy;
-if (nx >= 0 && nx !== COLS && ny >= 0 && ny !== ROWS && !grid[ny][nx].visited) {
-neighbors.push(dirs[i]);
+const d = dirs.at(i);
+const nx = curr.x + d.dx;
+const ny = curr.y + d.dy;
+if (nx >= 0 && nx !== COLS && ny >= 0 && ny !== ROWS && !grid.at(ny).at(nx).visited) {
+neighbors.push(d);
 }
 }
 if (neighbors.length !== 0) {
-const pick = neighbors[Math.floor(rng() * neighbors.length)];
-const next = grid[curr.y + pick.dy][curr.x + pick.dx];
-curr.walls[pick.w] = false;
-next.walls[pick.opp] = false;
+const pick = neighbors.at(Math.floor(rng() * neighbors.length));
+const next = grid.at(curr.y + pick.dy).at(curr.x + pick.dx);
+curr[pick.wall] = false;
+next[pick.opp] = false;
 next.visited = true;
 stack.push(next);
 } else {
@@ -363,27 +360,28 @@ stack.pop();
 }
 for (let y = 0; y !== ROWS; y++) {
 for (let x = 0; x !== COLS; x++) {
-const cell = grid[y][x];
-const wallCount = cell.walls.filter(Boolean).length;
+const cell = grid.at(y).at(x);
+const wallCount = (cell.top ? 1 : 0) + (cell.right ? 1 : 0) + (cell.bottom ? 1 : 0) + (cell.left ? 1 : 0);
 if (wallCount >= 3) {
 const candidates = new Array();
 for (let i = 0; i !== dirs.length; i++) {
-const nx = x + dirs[i].dx;
-const ny = y + dirs[i].dy;
-if (nx >= 0 && nx !== COLS && ny >= 0 && ny !== ROWS && cell.walls[dirs[i].w]) {
-candidates.push(dirs[i]);
+const d = dirs.at(i);
+const nx = x + d.dx;
+const ny = y + d.dy;
+if (nx >= 0 && nx !== COLS && ny >= 0 && ny !== ROWS && cell[d.wall]) {
+candidates.push(d);
 }
 }
 if (candidates.length !== 0) {
-const openDir = candidates[Math.floor(rng() * candidates.length)];
-cell.walls[openDir.w] = false;
-grid[y + openDir.dy][x + openDir.dx].walls[openDir.opp] = false;
+const openDir = candidates.at(Math.floor(rng() * candidates.length));
+cell[openDir.wall] = false;
+grid.at(y + openDir.dy).at(x + openDir.dx)[openDir.opp] = false;
 }
 }
 }
 }
-grid[0][0].walls[3] = false;
-grid[ROWS - 1][COLS - 1].walls[1] = false;
+grid.at(0).at(0).left = false;
+grid.at(ROWS - 1).at(COLS - 1).right = false;
 return grid;
 }
 function populateGifts(seed16) {
@@ -462,7 +460,6 @@ sumEl.textContent = 'Boxes Explored: ' + boxesUsed + ' | Gifts: ' + fruitCollect
 }
 modal.style.display = 'flex';
 }
-// 3. Holiday Gift Pickups & Santa-Hooded Android Sprite
 function drawHolidayPickup(cx, cy, type, tick) {
 const frame = Math.floor(tick * 6) % 4;
 const bobY = (frame === 1 ? -1.8 : (frame === 3 ? 1.5 : 0));
@@ -471,14 +468,12 @@ ctx.save();
 ctx.translate(cx, cy + bobY);
 ctx.scale(scalePulse, scalePulse);
 if (type === 0) {
-// Wrapped Red & Gold Gift Box
 ctx.fillStyle = '#ff2d55';
 ctx.fillRect(-4.5, -4, 9, 8);
 ctx.fillStyle = '#ffd30a';
 ctx.fillRect(-1, -4, 2, 8);
 ctx.fillRect(-4.5, -1, 9, 2);
 } else if (type === 1) {
-// Golden Christmas Bell
 ctx.fillStyle = '#ffd30a';
 ctx.beginPath();
 ctx.arc(0, 0, 4.5, Math.PI, 0);
@@ -491,7 +486,6 @@ ctx.beginPath();
 ctx.arc(0, 4.5, 1.5, 0, Math.PI * 2);
 ctx.fill();
 } else {
-// Emerald & Gold Star Ornament
 ctx.fillStyle = '#23ea57';
 ctx.beginPath();
 ctx.moveTo(0, -5.5);
@@ -509,64 +503,71 @@ ctx.fill();
 }
 ctx.restore();
 }
-function drawChristmasAndroid(cx, cy, tick) {
+// Suited Holiday Android inspired by your GitHub avatar (pinstripe suit, light shirt, dark tie, Santa hat & warm golden aura)
+function drawSuitedChristmasAndroid(cx, cy, tick) {
 const stepFrame = Math.floor(tick * 8) % 2;
 const walkBob = stepFrame === 0 ? -0.8 : 0.8;
-// Warm Yellow Lantern Aura
+// Warm Golden-Amber Avatar Glow
 const glowR = 24 + Math.sin(tick * 4) * 2.5;
 const aura = ctx.createRadialGradient(cx, cy, 2, cx, cy, glowR);
-aura.addColorStop(0, 'rgba(255, 225, 40, 0.90)');
-aura.addColorStop(0.45, 'rgba(255, 195, 10, 0.36)');
-aura.addColorStop(1, 'rgba(255, 180, 0, 0)');
+aura.addColorStop(0, 'rgba(255, 215, 64, 0.92)');
+aura.addColorStop(0.5, 'rgba(255, 165, 20, 0.38)');
+aura.addColorStop(1, 'rgba(255, 140, 0, 0)');
 ctx.fillStyle = aura;
 ctx.beginPath();
 ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
 ctx.fill();
 const py = cy + walkBob;
-// Matte-Black & Emerald-Green Android Tin-Can Torso
-const bodyGrad = ctx.createLinearGradient(cx - 7, py - 4, cx + 7, py + 8);
-bodyGrad.addColorStop(0, '#0c0f12');
-bodyGrad.addColorStop(0.45, '#198f3e');
-bodyGrad.addColorStop(0.75, '#23ea57');
-bodyGrad.addColorStop(1, '#09140d');
-ctx.fillStyle = bodyGrad;
+// Dark Pinstripe Suit Jacket Torso
+ctx.fillStyle = '#11141a';
 ctx.beginPath();
-ctx.roundRect(cx - 6, py - 1, 12, 9, 3);
+ctx.roundRect(cx - 6.5, py + 0.5, 13, 8.5, 2.5);
 ctx.fill();
-// Crimson Santa Hoodie Cowl
-const hoodGrad = ctx.createRadialGradient(cx - 2, py - 6, 1, cx, py - 4, 8.5);
-hoodGrad.addColorStop(0, '#ff4d42');
-hoodGrad.addColorStop(0.65, '#b91c1c');
-hoodGrad.addColorStop(1, '#450a0a');
-ctx.fillStyle = hoodGrad;
+// Crisp Light Shirt V-Collar & Dark Tie
+ctx.fillStyle = '#e2e8f0';
 ctx.beginPath();
-ctx.arc(cx, py - 4, 7.4, Math.PI * 0.9, Math.PI * 2.1);
-ctx.lineTo(cx + 6.8, py + 1);
-ctx.lineTo(cx - 6.8, py + 1);
+ctx.moveTo(cx - 2.6, py + 0.5);
+ctx.lineTo(cx + 2.6, py + 0.5);
+ctx.lineTo(cx, py + 5.5);
 ctx.closePath();
 ctx.fill();
-// White Fluffy Santa Trim & Pom-Pom
+ctx.fillStyle = '#1e1b2e';
+ctx.fillRect(cx - 0.8, py + 1.2, 1.6, 6.2);
+// Head with Emerald/Warm Visor & Goatee Accent
+const headGrad = ctx.createLinearGradient(cx - 5, py - 6, cx + 5, py + 1);
+headGrad.addColorStop(0, '#23ea57');
+headGrad.addColorStop(1, '#15803d');
+ctx.fillStyle = headGrad;
+ctx.beginPath();
+ctx.arc(cx, py - 3.2, 5.2, 0, Math.PI * 2);
+ctx.fill();
+// Goatee Trim
+ctx.strokeStyle = '#0f172a';
+ctx.lineWidth = 1.2;
+ctx.beginPath();
+ctx.arc(cx, py - 2.2, 2.3, 0.15 * Math.PI, 0.85 * Math.PI);
+ctx.stroke();
+// Glowing Eyes
+ctx.fillStyle = '#ffffff';
+ctx.beginPath();
+ctx.arc(cx - 1.9, py - 3.8, 1.1, 0, Math.PI * 2);
+ctx.arc(cx + 1.9, py - 3.8, 1.1, 0, Math.PI * 2);
+ctx.fill();
+// Festive Red Santa Cap & White Pom-Pom
+ctx.fillStyle = '#dc2626';
+ctx.beginPath();
+ctx.moveTo(cx - 5.4, py - 5.5);
+ctx.lineTo(cx + 5.4, py - 5.5);
+ctx.lineTo(cx + 2.2, py - 11.2);
+ctx.closePath();
+ctx.fill();
 ctx.fillStyle = '#f8fafc';
 ctx.beginPath();
-ctx.roundRect(cx - 6.5, py - 1.2, 13, 2.2, 1);
+ctx.roundRect(cx - 5.8, py - 6.6, 11.6, 2.0, 1);
 ctx.fill();
 ctx.beginPath();
-ctx.arc(cx + 5.8, py - 8.5, 2.2, 0, Math.PI * 2);
+ctx.arc(cx + 3.4, py - 11.2, 2.0, 0, Math.PI * 2);
 ctx.fill();
-// Dark Recessed Visor & Bright Glowing Eyes
-ctx.fillStyle = '#06090c';
-ctx.beginPath();
-ctx.roundRect(cx - 4.5, py - 5.6, 9, 4.2, 2);
-ctx.fill();
-ctx.save();
-ctx.shadowColor = '#ffd30a';
-ctx.shadowBlur = 6;
-ctx.fillStyle = '#a7ff83';
-ctx.beginPath();
-ctx.arc(cx - 2.1, py - 3.5, 1.25, 0, Math.PI * 2);
-ctx.arc(cx + 2.1, py - 3.5, 1.25, 0, Math.PI * 2);
-ctx.fill();
-ctx.restore();
 }
 let animTick = 0;
 function loop(now) {
@@ -583,14 +584,13 @@ if (timeLeft <= 0) {
 finishGame(false);
 }
 }
-// Winter Twilight Deep Blue Passages
 const bgGrad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
 bgGrad.addColorStop(0, '#08152e');
 bgGrad.addColorStop(0.5, '#0f2752');
 bgGrad.addColorStop(1, '#060f21');
 ctx.fillStyle = bgGrad;
 ctx.fillRect(0, 0, canvas.width, canvas.height);
-const grid = cube[player.z];
+const grid = cube.at(player.z);
 for (let y = 0; y !== ROWS; y++) {
 for (let x = 0; x !== COLS; x++) {
 const px = MARGIN + x * CELL_PX;
@@ -609,7 +609,6 @@ drawHolidayPickup(px + CELL_PX * 0.5, py + CELL_PX * 0.5, fruits.get(key).type, 
 }
 }
 }
-// 3D Crimson Red Gradient Walls
 const wallGrad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
 wallGrad.addColorStop(0, '#ff4d42');
 wallGrad.addColorStop(0.5, '#d91e18');
@@ -624,17 +623,16 @@ ctx.lineWidth = 3.2;
 ctx.lineCap = 'round';
 for (let y = 0; y !== ROWS; y++) {
 for (let x = 0; x !== COLS; x++) {
-const cell = grid[y][x];
+const cell = grid.at(y).at(x);
 const px = MARGIN + x * CELL_PX;
 const py = MARGIN + y * CELL_PX;
-if (cell.walls[0]) { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + CELL_PX, py); ctx.stroke(); }
-if (cell.walls[1]) { ctx.beginPath(); ctx.moveTo(px + CELL_PX, py); ctx.lineTo(px + CELL_PX, py + CELL_PX); ctx.stroke(); }
-if (cell.walls[2]) { ctx.beginPath(); ctx.moveTo(px, py + CELL_PX); ctx.lineTo(px + CELL_PX, py + CELL_PX); ctx.stroke(); }
-if (cell.walls[3]) { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, py + CELL_PX); ctx.stroke(); }
+if (cell.top)    { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + CELL_PX, py); ctx.stroke(); }
+if (cell.right)  { ctx.beginPath(); ctx.moveTo(px + CELL_PX, py); ctx.lineTo(px + CELL_PX, py + CELL_PX); ctx.stroke(); }
+if (cell.bottom) { ctx.beginPath(); ctx.moveTo(px, py + CELL_PX); ctx.lineTo(px + CELL_PX, py + CELL_PX); ctx.stroke(); }
+if (cell.left)   { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, py + CELL_PX); ctx.stroke(); }
 }
 }
 ctx.restore();
-// Golden Star Exit Portal (Bottom Right)
 const exX = MARGIN + (COLS - 0.5) * CELL_PX;
 const exY = MARGIN + (ROWS - 0.5) * CELL_PX;
 const exitGrad = ctx.createRadialGradient(exX, exY, 1, exX, exY, 10);
@@ -645,12 +643,10 @@ ctx.fillStyle = exitGrad;
 ctx.beginPath();
 ctx.arc(exX, exY, 7.5, 0, Math.PI * 2);
 ctx.fill();
-// Christmas Android Player
-drawChristmasAndroid(MARGIN + (player.x + 0.5) * CELL_PX, MARGIN + (player.y + 0.5) * CELL_PX, animTick);
-// Drifting Winter Snowflakes
+drawSuitedChristmasAndroid(MARGIN + (player.x + 0.5) * CELL_PX, MARGIN + (player.y + 0.5) * CELL_PX, animTick);
 ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
 for (let s = 0; s !== snowflakes.length; s++) {
-const sf = snowflakes[s];
+const sf = snowflakes.at(s);
 sf.y += sf.vy * dt;
 sf.x += sf.vx * dt;
 if (sf.y > 620) { sf.y = -4; sf.x = Math.random() * 620; }
@@ -663,21 +659,21 @@ ctx.fill();
 }
 window.onkeydown = e => {
 if (!gameActive || document.activeElement.tagName === 'INPUT') return;
-const cell = cube[player.z][player.y][player.x];
+const cell = cube.at(player.z).at(player.y).at(player.x);
 let moved = false;
 let blocked = false;
 if (e.key === 'ArrowUp' || e.key === 'w') {
 e.preventDefault();
-if (!cell.walls[0] && player.y !== 0) { player.y--; moved = true; } else blocked = true;
+if (!cell.top && player.y !== 0) { player.y--; moved = true; } else blocked = true;
 } else if (e.key === 'ArrowRight' || e.key === 'd') {
 e.preventDefault();
-if (!cell.walls[1] && player.x !== COLS - 1) { player.x++; moved = true; } else blocked = true;
+if (!cell.right && player.x !== COLS - 1) { player.x++; moved = true; } else blocked = true;
 } else if (e.key === 'ArrowDown' || e.key === 's') {
 e.preventDefault();
-if (!cell.walls[2] && player.y !== ROWS - 1) { player.y++; moved = true; } else blocked = true;
+if (!cell.bottom && player.y !== ROWS - 1) { player.y++; moved = true; } else blocked = true;
 } else if (e.key === 'ArrowLeft' || e.key === 'a') {
 e.preventDefault();
-if (!cell.walls[3] && player.x !== 0) { player.x--; moved = true; } else blocked = true;
+if (!cell.left && player.x !== 0) { player.x--; moved = true; } else blocked = true;
 }
 if (blocked) {
 sfxBump();
