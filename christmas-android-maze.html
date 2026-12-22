@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Christmas Android Braid Maze — 25×25×25 Holiday Edition</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #060911;
+    color: #f1f5f9;
+    font-family: 'Segoe UI', Tahoma, monospace;
+    padding: 16px;
+    display: flex;
+    justify-content: center;
+    user-select: none;
+  }
+  .layout {
+    max-width: 1040px;
+    width: 100%;
+    display: grid;
+    grid-template-columns: auto 340px;
+    gap: 16px;
+    align-items: start;
+  }
+  .panel {
+    background: #101726;
+    border: 1px solid #263552;
+    border-radius: 8px;
+    padding: 14px;
+    font-size: 12px;
+  }
+  h1 { font-size: 13px; color: #ff453a; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+
+  input, button {
+    background: #172136;
+    color: #f1f5f9;
+    border: 1px solid #30446b;
+    padding: 6px 9px;
+    font-size: 11px;
+    border-radius: 4px;
+    font-family: inherit;
+  }
+  button { cursor: pointer; }
+  button:hover { border-color: #23ea57; color: #23ea57; }
+  button.green { border-color: #23ea57; color: #23ea57; font-weight: bold; }
+  button.active { background: #23ea57; border-color: #23ea57; color: #060911; font-weight: bold; }
+
+  canvas {
+    display: block;
+    border: 2px solid #2e4266;
+    border-radius: 6px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
+  }
+
+  .hud-strip {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin-bottom: 8px;
+    background: #080d17;
+    border: 1px solid #1e2d47;
+    padding: 8px;
+    border-radius: 6px;
+    text-align: center;
+  }
+  .hud-lbl { font-size: 9px; color: #94a3b8; text-transform: uppercase; }
+  .hud-val { font-size: 14px; font-weight: bold; color: #ffd30a; margin-top: 2px; }
+
+  .stat-box {
+    background: #080d17;
+    border: 1px solid #1e2d47;
+    padding: 8px;
+    border-radius: 4px;
+    margin-bottom: 8px;
+    line-height: 1.5;
+    font-size: 11px;
+  }
+  .notes-log {
+    max-height: 110px;
+    overflow-y: auto;
+    background: #080d17;
+    border: 1px solid #1e2d47;
+    padding: 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    line-height: 1.45;
+  }
+
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 8, 15, 0.85);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+    animation: fadeIn 0.35s ease;
+  }
+  .modal-card {
+    background: linear-gradient(145deg, #161d2e, #0a0e18);
+    border: 2px solid #ff453a;
+    box-shadow: 0 0 35px rgba(255, 69, 58, 0.3);
+    border-radius: 12px;
+    padding: 24px 28px;
+    max-width: 440px;
+    width: 92%;
+    text-align: center;
+    animation: popScale 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  }
+  .modal-card h2 {
+    color: #ffd30a;
+    font-size: 18px;
+    letter-spacing: 0.06em;
+    margin-bottom: 10px;
+    text-transform: uppercase;
+  }
+  .modal-card p {
+    color: #e2e8f0;
+    font-size: 12px;
+    line-height: 1.6;
+    margin-bottom: 14px;
+  }
+  .rank-badge {
+    font-size: 38px;
+    font-weight: bold;
+    color: #23ea57;
+    text-shadow: 0 0 16px rgba(35, 234, 87, 0.6);
+    margin: 8px 0;
+  }
+  .btn-start {
+    background: #23ea57;
+    color: #060911;
+    border: none;
+    padding: 10px 22px;
+    font-size: 13px;
+    font-weight: bold;
+    border-radius: 6px;
+    cursor: pointer;
+    letter-spacing: 0.04em;
+  }
+  .btn-start:hover { background: #4ef57a; }
+
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes popScale { from { transform: scale(0.82); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+</style>
+</head>
+<body>
+
+<div class="modal-backdrop" id="intro-modal">
+  <div class="modal-card">
+    <h2>Christmas Android Maze // 25×25×25</h2>
+    <p>
+      Guide the Santa-hooded Android bot through the snowy 25×25 braid maze!<br>
+      • <strong>Collect Holiday Gifts, Bells &amp; Stars</strong> (+250 pts each)<br>
+      • <strong>Fewer Boxes + Faster Time</strong> = Higher Rank (S, A, B, C)<br>
+      • Beat the <strong>180-second winter countdown</strong> to reach the star portal!
+    </p>
+    <button type="button" class="btn-start" id="b-start-game">START HOLIDAY RUN</button>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="end-modal" style="display:none;">
+  <div class="modal-card" id="end-card">
+    <h2 id="end-title">STAGE CLEAR!</h2>
+    <div class="rank-badge" id="end-rank">RANK S</div>
+    <p id="end-summary"></p>
+    <button type="button" class="btn-start" id="b-play-again">PLAY AGAIN</button>
+  </div>
+</div>
+
+<div class="layout">
+  <div class="panel">
+    <h1>Christmas Android // Snowy Blue Passages &amp; Crimson Walls</h1>
+
+    <div class="hud-strip">
+      <div><div class="hud-lbl">TIME LEFT</div><div class="hud-val" id="hud-time">180.0s</div></div>
+      <div><div class="hud-lbl">BOXES USED</div><div class="hud-val" id="hud-steps" style="color:#38bdf8;">1</div></div>
+      <div><div class="hud-lbl">GIFTS</div><div class="hud-val" id="hud-fruit" style="color:#ff453a;">0 / 12</div></div>
+      <div><div class="hud-lbl">SCORE</div><div class="hud-val" id="hud-score" style="color:#23ea57;">0</div></div>
+    </div>
+
+    <canvas id="maze" width="620" height="620"></canvas>
+  </div>
+
+  <div class="panel">
+    <h1>1. Alias Seed &amp; Holiday Audio</h1>
+    <div class="row">
+      <label for="seed-in">Seed:</label>
+      <input type="number" id="seed-in" value="600673" style="width:95px;">
+      <button type="button" id="b-gen" class="green">New Run</button>
+      <button type="button" id="b-sound" class="active">SFX: ON</button>
+    </div>
+    <div class="row">
+      <button type="button" id="b-twos">2's Complement (65536)</button>
+      <button type="button" id="b-61936">Seed 61936</button>
+    </div>
+    <div class="stat-box" id="seed-info"></div>
+
+    <h1>2. Hypercube Layer (Z-Axis: 0 to 24)</h1>
+    <div class="row">
+      <button type="button" id="b-zdown">Layer Z − 1</button>
+      <span id="z-lbl" style="font-weight:bold; color:#38bdf8;">Layer Z: 0 / 24</span>
+      <button type="button" id="b-zup">Layer Z + 1</button>
+    </div>
+    <div class="stat-box">
+      • <strong>Controls:</strong> Arrow Keys / WASD<br>
+      • <strong>Linear Cell ID:</strong> <span id="cell-id" style="color:#23ea57;">0</span> / 15,624
+    </div>
+
+    <h1>3. Leave Holiday Note in Cell</h1>
+    <div class="row">
+      <input type="text" id="note-in" placeholder="Write greeting at (X,Y,Z)..." style="flex:1;">
+      <button type="button" id="b-save-note" class="green">Write</button>
+    </div>
+    <div class="notes-log" id="notes-log">Collect animated gifts, golden bells, and stars for +250 pts each!</div>
+  </div>
+</div>
+
+<script>
+const COLS = 25;
+const ROWS = 25;
+const LAYERS = 25;
+const CELL_PX = 24;
+const MARGIN = 10;
+const MAX_TIME = 180.0;
+
+const canvas = document.getElementById('maze');
+const ctx = canvas.getContext('2d');
+
+let player = { x: 0, y: 0, z: 0 };
+let visited = new Set(['0,0,0']);
+let boxesUsed = 1;
+let fruitCollected = 0;
+let score = 0;
+let timeLeft = MAX_TIME;
+let gameActive = false;
+let soundOn = true;
+let lastFrameTime = performance.now();
+
+const cellNotes = new Map();
+const fruits = new Map();
+let cube = new Array();
+
+// Gentle Snowflakes
+const snowflakes = new Array();
+for (let i = 0; i !== 75; i++) {
+  snowflakes.push({
+    x: Math.random() * 620,
+    y: Math.random() * 620,
+    r: 1.0 + Math.random() * 2.0,
+    vy: 14 + Math.random() * 22,
+    vx: -6 + Math.random() * 12
+  });
+}
+
+// 1. Holiday Chiptune Web Audio SFX
+let audioCtx = null;
+function initAudio() {
+  if (!audioCtx) {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (AudioContextClass) audioCtx = new AudioContextClass();
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function playTone(freqStart, freqEnd, duration, type = 'sine', vol = 0.08) {
+  if (!soundOn || !audioCtx) return;
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freqStart, now);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+
+  gain.gain.setValueAtTime(vol, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start(now);
+  osc.stop(now + duration);
+}
+
+function sfxStep()  { playTone(360, 480, 0.055, 'triangle', 0.05); }
+function sfxBump()  { playTone(130, 80,  0.08,  'sawtooth', 0.05); }
+function sfxGift() {
+  // Festive 3-note jingle bell chime (E5 - E5 - E5 / G5)
+  playTone(659.25, 659.25, 0.08, 'sine', 0.10);
+  setTimeout(() => playTone(659.25, 659.25, 0.08, 'sine', 0.10), 80);
+  setTimeout(() => playTone(783.99, 1046.50, 0.16, 'sine', 0.11), 160);
+}
+function sfxWin() {
+  // Jingle melody finale
+  const notes = new Array(659.25, 659.25, 659.25, 659.25, 783.99, 523.25, 587.33, 659.25);
+  for (let i = 0; i !== notes.length; i++) {
+    setTimeout(() => playTone(notes[i], notes[i] * 1.01, 0.16, 'triangle', 0.11), i * 115);
+  }
+}
+function sfxGameOver() {
+  const notes = new Array(330, 277.18, 220, 146.83);
+  for (let i = 0; i !== notes.length; i++) {
+    setTimeout(() => playTone(notes[i], notes[i] * 0.92, 0.22, 'sawtooth', 0.09), i * 140);
+  }
+}
+
+// 2. Seeded Braid Hypercube & Gift Placement
+function makeRng(seed16) {
+  let s = (seed16 & 0xFFFF) || 1;
+  return function() {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function twosComplement16(n) {
+  const mod16 = ((n % 65536) + 65536) % 65536;
+  return (65536 - mod16) % 65536;
+}
+
+function generateBraidLayer(seed16, zIndex) {
+  const rng = makeRng((seed16 + zIndex * 7919) & 0xFFFF);
+  const grid = new Array();
+
+  for (let y = 0; y !== ROWS; y++) {
+    const row = new Array();
+for (let x = 0; x !== COLS; x++) {
+row.push({ x: x, y: y, visited: false, walls: new Array(true, true, true, true) });
+}
+grid.push(row);
+}
+const stack = new Array();
+const start = grid[0][0];
+start.visited = true;
+stack.push(start);
+const dirs = new Array(
+{ dx: 0, dy: -1, w: 0, opp: 2 },
+{ dx: 1, dy:  0, w: 1, opp: 3 },
+{ dx: 0, dy:  1, w: 2, opp: 0 },
+{ dx: -1, dy: 0, w: 3, opp: 1 }
+);
+while (stack.length !== 0) {
+const curr = stack[stack.length - 1];
+const neighbors = new Array();
+for (let i = 0; i !== dirs.length; i++) {
+const nx = curr.x + dirs[i].dx;
+const ny = curr.y + dirs[i].dy;
+if (nx >= 0 && nx !== COLS && ny >= 0 && ny !== ROWS && !grid[ny][nx].visited) {
+neighbors.push(dirs[i]);
+}
+}
+if (neighbors.length !== 0) {
+const pick = neighbors[Math.floor(rng() * neighbors.length)];
+const next = grid[curr.y + pick.dy][curr.x + pick.dx];
+curr.walls[pick.w] = false;
+next.walls[pick.opp] = false;
+next.visited = true;
+stack.push(next);
+} else {
+stack.pop();
+}
+}
+for (let y = 0; y !== ROWS; y++) {
+for (let x = 0; x !== COLS; x++) {
+const cell = grid[y][x];
+const wallCount = cell.walls.filter(Boolean).length;
+if (wallCount >= 3) {
+const candidates = new Array();
+for (let i = 0; i !== dirs.length; i++) {
+const nx = x + dirs[i].dx;
+const ny = y + dirs[i].dy;
+if (nx >= 0 && nx !== COLS && ny >= 0 && ny !== ROWS && cell.walls[dirs[i].w]) {
+candidates.push(dirs[i]);
+}
+}
+if (candidates.length !== 0) {
+const openDir = candidates[Math.floor(rng() * candidates.length)];
+cell.walls[openDir.w] = false;
+grid[y + openDir.dy][x + openDir.dx].walls[openDir.opp] = false;
+}
+}
+}
+}
+grid[0][0].walls[3] = false;
+grid[ROWS - 1][COLS - 1].walls[1] = false;
+return grid;
+}
+function populateGifts(seed16) {
+fruits.clear();
+const rng = makeRng(seed16 ^ 0x5A5A);
+let placed = 0;
+while (placed !== 12) {
+const fx = Math.floor(rng() * COLS);
+const fy = Math.floor(rng() * ROWS);
+if ((fx === 0 && fy === 0) || (fx === COLS - 1 && fy === ROWS - 1)) continue;
+const key = fx + ',' + fy + ',0';
+if (!fruits.has(key)) {
+fruits.set(key, { type: placed % 3 });
+placed++;
+}
+}
+}
+function buildHypercube(alias, startImmediately = false) {
+const mod16 = ((alias % 65536) + 65536) % 65536;
+const comp16 = twosComplement16(alias);
+const infoBox = document.getElementById('seed-info');
+infoBox.textContent = 'Alias: ' + alias + ' | 16-Bit: ' + mod16 + ' | 2s Comp: ' + comp16;
+cube = new Array();
+for (let z = 0; z !== LAYERS; z++) {
+cube.push(generateBraidLayer(mod16, z));
+}
+populateGifts(mod16);
+player = { x: 0, y: 0, z: 0 };
+visited = new Set(['0,0,0']);
+boxesUsed = 1;
+fruitCollected = 0;
+score = 0;
+timeLeft = MAX_TIME;
+gameActive = startImmediately;
+updateHud();
+}
+function updateHud() {
+document.getElementById('z-lbl').textContent = 'Layer Z: ' + player.z + ' / ' + (LAYERS - 1);
+const linearId = player.z * (COLS * ROWS) + player.y * COLS + player.x;
+document.getElementById('cell-id').textContent = linearId.toLocaleString();
+document.getElementById('hud-steps').textContent = boxesUsed;
+document.getElementById('hud-fruit').textContent = fruitCollected + ' / 12';
+document.getElementById('hud-score').textContent = score.toLocaleString();
+}
+function finishGame(won) {
+gameActive = false;
+const modal = document.getElementById('end-modal');
+const card = document.getElementById('end-card');
+const titleEl = document.getElementById('end-title');
+const rankEl = document.getElementById('end-rank');
+const sumEl = document.getElementById('end-summary');
+if (won) {
+sfxWin();
+const timeBonus = Math.round(timeLeft * 15);
+const efficiencyBonus = Math.max(0, (250 - boxesUsed) * 10);
+const finalScore = score + timeBonus + efficiencyBonus;
+document.getElementById('hud-score').textContent = finalScore.toLocaleString();
+let rank = 'RANK C';
+if (boxesUsed <= 85 && timeLeft >= 110) rank = 'RANK S';
+else if (boxesUsed <= 125 && timeLeft >= 75) rank = 'RANK A';
+else if (boxesUsed <= 180) rank = 'RANK B';
+card.style.borderColor = '#23ea57';
+titleEl.textContent = 'MERRY CHRISTMAS — EXIT REACHED!';
+titleEl.style.color = '#23ea57';
+rankEl.textContent = rank;
+rankEl.style.color = '#ffd30a';
+sumEl.textContent = 'Boxes Used: ' + boxesUsed + ' | Gifts: ' + fruitCollected + '/12 | Time Left: ' + timeLeft.toFixed(1) + 's | Score: ' + finalScore.toLocaleString();
+} else {
+sfxGameOver();
+card.style.borderColor = '#ff453a';
+titleEl.textContent = 'GAME OVER — TIME EXPIRED';
+titleEl.style.color = '#ff453a';
+rankEl.textContent = 'RANK F';
+rankEl.style.color = '#ff453a';
+sumEl.textContent = 'Boxes Explored: ' + boxesUsed + ' | Gifts: ' + fruitCollected + '/12 | Score: ' + score.toLocaleString();
+}
+modal.style.display = 'flex';
+}
+// 3. Holiday Gift Pickups & Santa-Hooded Android Sprite
+function drawHolidayPickup(cx, cy, type, tick) {
+const frame = Math.floor(tick * 6) % 4;
+const bobY = (frame === 1 ? -1.8 : (frame === 3 ? 1.5 : 0));
+const scalePulse = (frame === 2) ? 1.15 : 1.0;
+ctx.save();
+ctx.translate(cx, cy + bobY);
+ctx.scale(scalePulse, scalePulse);
+if (type === 0) {
+// Wrapped Red & Gold Gift Box
+ctx.fillStyle = '#ff2d55';
+ctx.fillRect(-4.5, -4, 9, 8);
+ctx.fillStyle = '#ffd30a';
+ctx.fillRect(-1, -4, 2, 8);
+ctx.fillRect(-4.5, -1, 9, 2);
+} else if (type === 1) {
+// Golden Christmas Bell
+ctx.fillStyle = '#ffd30a';
+ctx.beginPath();
+ctx.arc(0, 0, 4.5, Math.PI, 0);
+ctx.lineTo(5.5, 4);
+ctx.lineTo(-5.5, 4);
+ctx.closePath();
+ctx.fill();
+ctx.fillStyle = '#ff453a';
+ctx.beginPath();
+ctx.arc(0, 4.5, 1.5, 0, Math.PI * 2);
+ctx.fill();
+} else {
+// Emerald & Gold Star Ornament
+ctx.fillStyle = '#23ea57';
+ctx.beginPath();
+ctx.moveTo(0, -5.5);
+ctx.lineTo(1.8, -1.5);
+ctx.lineTo(5.5, -1.5);
+ctx.lineTo(2.5, 1.2);
+ctx.lineTo(3.6, 5);
+ctx.lineTo(0, 2.6);
+ctx.lineTo(-3.6, 5);
+ctx.lineTo(-2.5, 1.2);
+ctx.lineTo(-5.5, -1.5);
+ctx.lineTo(-1.8, -1.5);
+ctx.closePath();
+ctx.fill();
+}
+ctx.restore();
+}
+function drawChristmasAndroid(cx, cy, tick) {
+const stepFrame = Math.floor(tick * 8) % 2;
+const walkBob = stepFrame === 0 ? -0.8 : 0.8;
+// Warm Yellow Lantern Aura
+const glowR = 24 + Math.sin(tick * 4) * 2.5;
+const aura = ctx.createRadialGradient(cx, cy, 2, cx, cy, glowR);
+aura.addColorStop(0, 'rgba(255, 225, 40, 0.90)');
+aura.addColorStop(0.45, 'rgba(255, 195, 10, 0.36)');
+aura.addColorStop(1, 'rgba(255, 180, 0, 0)');
+ctx.fillStyle = aura;
+ctx.beginPath();
+ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
+ctx.fill();
+const py = cy + walkBob;
+// Matte-Black & Emerald-Green Android Tin-Can Torso
+const bodyGrad = ctx.createLinearGradient(cx - 7, py - 4, cx + 7, py + 8);
+bodyGrad.addColorStop(0, '#0c0f12');
+bodyGrad.addColorStop(0.45, '#198f3e');
+bodyGrad.addColorStop(0.75, '#23ea57');
+bodyGrad.addColorStop(1, '#09140d');
+ctx.fillStyle = bodyGrad;
+ctx.beginPath();
+ctx.roundRect(cx - 6, py - 1, 12, 9, 3);
+ctx.fill();
+// Crimson Santa Hoodie Cowl
+const hoodGrad = ctx.createRadialGradient(cx - 2, py - 6, 1, cx, py - 4, 8.5);
+hoodGrad.addColorStop(0, '#ff4d42');
+hoodGrad.addColorStop(0.65, '#b91c1c');
+hoodGrad.addColorStop(1, '#450a0a');
+ctx.fillStyle = hoodGrad;
+ctx.beginPath();
+ctx.arc(cx, py - 4, 7.4, Math.PI * 0.9, Math.PI * 2.1);
+ctx.lineTo(cx + 6.8, py + 1);
+ctx.lineTo(cx - 6.8, py + 1);
+ctx.closePath();
+ctx.fill();
+// White Fluffy Santa Trim & Pom-Pom
+ctx.fillStyle = '#f8fafc';
+ctx.beginPath();
+ctx.roundRect(cx - 6.5, py - 1.2, 13, 2.2, 1);
+ctx.fill();
+ctx.beginPath();
+ctx.arc(cx + 5.8, py - 8.5, 2.2, 0, Math.PI * 2);
+ctx.fill();
+// Dark Recessed Visor & Bright Glowing Eyes
+ctx.fillStyle = '#06090c';
+ctx.beginPath();
+ctx.roundRect(cx - 4.5, py - 5.6, 9, 4.2, 2);
+ctx.fill();
+ctx.save();
+ctx.shadowColor = '#ffd30a';
+ctx.shadowBlur = 6;
+ctx.fillStyle = '#a7ff83';
+ctx.beginPath();
+ctx.arc(cx - 2.1, py - 3.5, 1.25, 0, Math.PI * 2);
+ctx.arc(cx + 2.1, py - 3.5, 1.25, 0, Math.PI * 2);
+ctx.fill();
+ctx.restore();
+}
+let animTick = 0;
+function loop(now) {
+requestAnimationFrame(loop);
+const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
+lastFrameTime = now;
+animTick += dt;
+if (gameActive) {
+timeLeft = Math.max(0, timeLeft - dt);
+const tEl = document.getElementById('hud-time');
+tEl.textContent = timeLeft.toFixed(1) + 's';
+tEl.style.color = timeLeft <= 20 ? '#ff453a' : '#ffd30a';
+if (timeLeft <= 0) {
+finishGame(false);
+}
+}
+// Winter Twilight Deep Blue Passages
+const bgGrad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+bgGrad.addColorStop(0, '#08152e');
+bgGrad.addColorStop(0.5, '#0f2752');
+bgGrad.addColorStop(1, '#060f21');
+ctx.fillStyle = bgGrad;
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+const grid = cube[player.z];
+for (let y = 0; y !== ROWS; y++) {
+for (let x = 0; x !== COLS; x++) {
+const px = MARGIN + x * CELL_PX;
+const py = MARGIN + y * CELL_PX;
+const key = x + ',' + y + ',' + player.z;
+if (visited.has(key)) {
+ctx.fillStyle = 'rgba(35, 234, 87, 0.11)';
+ctx.fillRect(px + 1, py + 1, CELL_PX - 2, CELL_PX - 2);
+}
+if (cellNotes.has(key)) {
+ctx.fillStyle = 'rgba(255, 211, 10, 0.25)';
+ctx.fillRect(px + 2, py + 2, CELL_PX - 4, CELL_PX - 4);
+}
+if (fruits.has(key)) {
+drawHolidayPickup(px + CELL_PX * 0.5, py + CELL_PX * 0.5, fruits.get(key).type, animTick);
+}
+}
+}
+// 3D Crimson Red Gradient Walls
+const wallGrad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+wallGrad.addColorStop(0, '#ff4d42');
+wallGrad.addColorStop(0.5, '#d91e18');
+wallGrad.addColorStop(1, '#7a0909');
+ctx.save();
+ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+ctx.shadowBlur = 4;
+ctx.shadowOffsetX = 1.5;
+ctx.shadowOffsetY = 1.5;
+ctx.strokeStyle = wallGrad;
+ctx.lineWidth = 3.2;
+ctx.lineCap = 'round';
+for (let y = 0; y !== ROWS; y++) {
+for (let x = 0; x !== COLS; x++) {
+const cell = grid[y][x];
+const px = MARGIN + x * CELL_PX;
+const py = MARGIN + y * CELL_PX;
+if (cell.walls[0]) { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + CELL_PX, py); ctx.stroke(); }
+if (cell.walls[1]) { ctx.beginPath(); ctx.moveTo(px + CELL_PX, py); ctx.lineTo(px + CELL_PX, py + CELL_PX); ctx.stroke(); }
+if (cell.walls[2]) { ctx.beginPath(); ctx.moveTo(px, py + CELL_PX); ctx.lineTo(px + CELL_PX, py + CELL_PX); ctx.stroke(); }
+if (cell.walls[3]) { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, py + CELL_PX); ctx.stroke(); }
+}
+}
+ctx.restore();
+// Golden Star Exit Portal (Bottom Right)
+const exX = MARGIN + (COLS - 0.5) * CELL_PX;
+const exY = MARGIN + (ROWS - 0.5) * CELL_PX;
+const exitGrad = ctx.createRadialGradient(exX, exY, 1, exX, exY, 10);
+exitGrad.addColorStop(0, '#ffffff');
+exitGrad.addColorStop(0.45, '#ffd30a');
+exitGrad.addColorStop(1, '#ff3b30');
+ctx.fillStyle = exitGrad;
+ctx.beginPath();
+ctx.arc(exX, exY, 7.5, 0, Math.PI * 2);
+ctx.fill();
+// Christmas Android Player
+drawChristmasAndroid(MARGIN + (player.x + 0.5) * CELL_PX, MARGIN + (player.y + 0.5) * CELL_PX, animTick);
+// Drifting Winter Snowflakes
+ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+for (let s = 0; s !== snowflakes.length; s++) {
+const sf = snowflakes[s];
+sf.y += sf.vy * dt;
+sf.x += sf.vx * dt;
+if (sf.y > 620) { sf.y = -4; sf.x = Math.random() * 620; }
+if (sf.x > 620) sf.x = 0;
+if (sf.x < 0) sf.x = 620;
+ctx.beginPath();
+ctx.arc(sf.x, sf.y, sf.r, 0, Math.PI * 2);
+ctx.fill();
+}
+}
+window.onkeydown = e => {
+if (!gameActive || document.activeElement.tagName === 'INPUT') return;
+const cell = cube[player.z][player.y][player.x];
+let moved = false;
+let blocked = false;
+if (e.key === 'ArrowUp' || e.key === 'w') {
+e.preventDefault();
+if (!cell.walls[0] && player.y !== 0) { player.y--; moved = true; } else blocked = true;
+} else if (e.key === 'ArrowRight' || e.key === 'd') {
+e.preventDefault();
+if (!cell.walls[1] && player.x !== COLS - 1) { player.x++; moved = true; } else blocked = true;
+} else if (e.key === 'ArrowDown' || e.key === 's') {
+e.preventDefault();
+if (!cell.walls[2] && player.y !== ROWS - 1) { player.y++; moved = true; } else blocked = true;
+} else if (e.key === 'ArrowLeft' || e.key === 'a') {
+e.preventDefault();
+if (!cell.walls[3] && player.x !== 0) { player.x--; moved = true; } else blocked = true;
+}
+if (blocked) {
+sfxBump();
+return;
+}
+if (moved) {
+sfxStep();
+boxesUsed++;
+const key = player.x + ',' + player.y + ',' + player.z;
+visited.add(key);
+if (fruits.has(key)) {
+fruits.delete(key);
+fruitCollected++;
+score += 250;
+sfxGift();
+}
+updateHud();
+if (player.x === COLS - 1 && player.y === ROWS - 1 && player.z === 0) {
+finishGame(true);
+}
+}
+};
+document.getElementById('b-start-game').onclick = () => {
+initAudio();
+document.getElementById('intro-modal').style.display = 'none';
+gameActive = true;
+lastFrameTime = performance.now();
+sfxGift();
+};
+document.getElementById('b-play-again').onclick = () => {
+initAudio();
+document.getElementById('end-modal').style.display = 'none';
+const val = parseInt(document.getElementById('seed-in').value, 10) || 600673;
+buildHypercube(val, true);
+lastFrameTime = performance.now();
+};
+document.getElementById('b-gen').onclick = () => {
+initAudio();
+const val = parseInt(document.getElementById('seed-in').value, 10) || 600673;
+buildHypercube(val, true);
+};
+document.getElementById('b-twos').onclick = () => {
+initAudio();
+const val = parseInt(document.getElementById('seed-in').value, 10) || 600673;
+const comp = twosComplement16(val);
+document.getElementById('seed-in').value = comp;
+buildHypercube(comp, true);
+};
+document.getElementById('b-61936').onclick = () => {
+initAudio();
+document.getElementById('seed-in').value = 61936;
+buildHypercube(61936, true);
+};
+document.getElementById('b-sound').onclick = e => {
+soundOn = !soundOn;
+e.target.classList.toggle('active', soundOn);
+e.target.textContent = 'SFX: ' + (soundOn ? 'ON' : 'OFF');
+};
+document.getElementById('b-zup').onclick = () => {
+if (player.z !== LAYERS - 1) { player.z++; updateHud(); }
+};
+document.getElementById('b-zdown').onclick = () => {
+if (player.z !== 0) { player.z--; updateHud(); }
+};
+document.getElementById('b-save-note').onclick = () => {
+const txt = document.getElementById('note-in').value.trim();
+if (!txt) return;
+const key = player.x + ',' + player.y + ',' + player.z;
+cellNotes.set(key, txt);
+document.getElementById('note-in').value = '';
+const log = document.getElementById('notes-log');
+log.innerHTML = '';
+cellNotes.forEach((v, k) => {
+const div = document.createElement('div');
+div.textContent = '[Cell ' + k + '] ' + v;
+log.appendChild(div);
+});
+};
+buildHypercube(600673, false);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
