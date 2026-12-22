@@ -224,17 +224,34 @@ function bixColumnOp(aStr, bStr, isMinus) {
   const cleanA = aStr.replace(/[^0-9]/g, '') || '0';
   const cleanB = bStr.replace(/[^0-9]/g, '') || '0';
   const width = Math.max(cleanA.length, cleanB.length);
-  const padA = cleanA.padStart(width, '0');
-  const padB = cleanB.padStart(width, '0');
+  const padA = cleanA.padEnd(width, '0');
+  const padB = cleanB.padEnd(width, '0');
 
-  let out = '';
-  for (let i = 0; i < width; i++) {
+  const powerCols = new Array();
+  const sumCols = new Array();
+
+  for (let i = 0; i !== width; i++) {
     const da = parseInt(padA[i], 10);
     const db = parseInt(padB[i], 10);
-    const digit = isMinus ? Math.abs(da - db) : ((da + db) % 10);
-    out += digit.toString();
+    if (isMinus) {
+      const borrow = (da !== db && Math.min(da, db) === da) ? 1 : 0;
+      const diff = Math.abs(da - db);
+      powerCols.push(borrow ? '^1' : '^0');
+      sumCols.push(diff.toString());
+    } else {
+      const sum = da + db;
+      const carry = sum.toString().length === 2 ? 1 : 0;
+      const base = sum % 10;
+      powerCols.push(carry ? '^1' : '^0');
+      sumCols.push(base.toString());
+    }
   }
-  return out;
+
+  return {
+    carryLine: powerCols.join(' '),
+    sumLine: sumCols.join(' '),
+    rawSum: sumCols.join('')
+  };
 }
  
   const aFracRaw = aParts[1] || '';
