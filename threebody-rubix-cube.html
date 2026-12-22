@@ -122,7 +122,26 @@ function initFaces(n) {
   }
 }
 initFaces(gridN);
+window.onkeydown = e => {
+  if (document.activeElement.tagName === 'INPUT') return;
+  const step = 0.09;
+  let handled = false;
 
+  if (e.key === 'ArrowLeft' || e.key === 'a') { rotY -= step; handled = true; }
+  if (e.key === 'ArrowRight' || e.key === 'd') { rotY += step; handled = true; }
+  if (e.key === 'ArrowUp' || e.key === 'w') { rotX = Math.max(-1.4, rotX - step); handled = true; }
+  if (e.key === 'ArrowDown' || e.key === 's') { rotX = Math.min(1.4, rotX + step); handled = true; }
+
+  if (handled) {
+    e.preventDefault();
+    if (!holdSpin) {
+      holdSpin = true;
+      const holdBtn = document.getElementById('b-hold');
+      holdBtn.classList.add('active');
+      holdBtn.textContent = 'Hold Rotation: ON (LOCKED)';
+    }
+  }
+};
 function updateStats() {
   const outerCubies = (gridN * gridN * gridN) - Math.pow(Math.max(0, gridN - 2), 3);
   const totalTiles = 6 * gridN * gridN;
