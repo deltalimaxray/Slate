@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>25×25×25 Braid Hypercube Maze — Red Walls, Blue Passages &amp; Android Sprite</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #070a10;
+    color: #f1f5f9;
+    font-family: 'Segoe UI', Tahoma, monospace;
+    padding: 16px;
+    display: flex;
+    justify-content: center;
+  }
+  .layout {
+    max-width: 1020px;
+    width: 100%;
+    display: grid;
+    grid-template-columns: auto 340px;
+    gap: 16px;
+    align-items: start;
+  }
+  .panel {
+    background: #111622;
+    border: 1px solid #243047;
+    border-radius: 8px;
+    padding: 14px;
+    font-size: 12px;
+  }
+  h1 { font-size: 13px; color: #ff453a; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+
+  input, button {
+    background: #182030;
+    color: #f1f5f9;
+    border: 1px solid #30405e;
+    padding: 6px 9px;
+    font-size: 11px;
+    border-radius: 4px;
+    font-family: inherit;
+  }
+  button { cursor: pointer; }
+  button:hover { border-color: #23ea57; color: #23ea57; }
+  button.green { border-color: #23ea57; color: #23ea57; }
+
+  canvas {
+    display: block;
+    border: 2px solid #2a3954;
+    border-radius: 6px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.75);
+  }
+
+  .stat-box {
+    background: #090d16;
+    border: 1px solid #1e293b;
+    padding: 8px;
+    border-radius: 4px;
+    margin-bottom: 8px;
+    line-height: 1.5;
+    font-size: 11px;
+  }
+  .notes-log {
+    max-height: 150px;
+    overflow-y: auto;
+    background: #090d16;
+    border: 1px solid #1e293b;
+    padding: 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    line-height: 1.45;
+  }
+</style>
+</head>
+<body>
+
+<div class="layout">
+  <div class="panel">
+    <h1>25×25×25 Braid Maze // Red Walls, Blue Passages &amp; Hooded Android</h1>
+    <canvas id="maze" width="620" height="620"></canvas>
+  </div>
+
+  <div class="panel">
+    <h1>1. Alias Seed &amp; 16-Bit Two's Complement</h1>
+    <div class="row">
+      <label for="seed-in">Alias Seed:</label>
+      <input type="number" id="seed-in" value="600673" style="width:105px;">
+      <button type="button" id="b-gen" class="green">Build Maze</button>
+    </div>
+    <div class="row">
+      <button type="button" id="b-twos">Apply 2's Complement (65536)</button>
+      <button type="button" id="b-61936">Use 61936</button>
+    </div>
+    <div class="stat-box" id="seed-info"></div>
+
+    <h1>2. Hypercube Layer (Z-Axis: 0 to 24)</h1>
+    <div class="row">
+      <button type="button" id="b-zdown">Layer Z − 1</button>
+      <span id="z-lbl" style="font-weight:bold; color:#38bdf8;">Layer Z: 0 / 24</span>
+      <button type="button" id="b-zup">Layer Z + 1</button>
+    </div>
+    <div class="stat-box">
+      • <strong>Controls:</strong> Arrow Keys / WASD<br>
+      • <strong>Theme:</strong> Crimson 3D walls, deep cobalt passages, hooded black/green bot with yellow aura<br>
+      • <strong>Linear Cell ID:</strong> <span id="cell-id" style="color:#23ea57;">0</span> / 15,624
+    </div>
+
+    <h1>3. Write Message Inside Current Cell</h1>
+    <div class="row">
+      <input type="text" id="note-in" placeholder="Write message at current (X,Y,Z)..." style="flex:1;">
+      <button type="button" id="b-save-note" class="green">Write</button>
+    </div>
+    <div class="notes-log" id="notes-log">Move with Arrow Keys and write notes inside any cell...</div>
+  </div>
+</div>
+
+<script>
+const COLS = 25;
+const ROWS = 25;
+const LAYERS = 25;
+const CELL_PX = 24;
+const MARGIN = 10;
+
+const canvas = document.getElementById('maze');
+const ctx = canvas.getContext('2d');
+
+let player = { x: 0, y: 0, z: 0 };
+let visited = new Set(['0,0,0']);
+const cellNotes = new Map();
+let cube = new Array();
+
+function makeRng(seed16) {
+  let s = (seed16 & 0xFFFF) || 1;
+  return function() {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function twosComplement16(n) {
+  const mod16 = ((n % 65536) + 65536) % 65536;
+  return (65536 - mod16) % 65536;
+}
+
+function generateBraidLayer(seed16, zIndex) {
+  const rng = makeRng((seed16 + zIndex * 7919) & 0xFFFF);
+  const grid = new Array();
+  for (let y = 0; y < ROWS; y++) {
+    const row = new Array();
+    for (let x = 0; x < COLS; x++) {
+      row.push({ x: x, y: y, visited: false, walls: new Array(true, true, true, true) });
+    }
+    grid.push(row);
+  }
+
+  const stack = new Array();
+  const start = grid[0][0];
+  start.visited = true;
+  stack.push(start);
+
+  const dirs = new Array(
+    { dx: 0, dy: -1, w: 0, opp: 2 },
+    { dx: 1, dy:  0, w: 1, opp: 3 },
+    { dx: 0, dy:  1, w: 2, opp: 0 },
+    { dx: -1, dy: 0, w: 3, opp: 1 }
+  );
+
+  while (stack.length > 0) {
+    const curr = stack[stack.length - 1];
+    const neighbors = new Array();
+    for (let i = 0; i < dirs.length; i++) {
+      const nx = curr.x + dirs[i].dx;
+      const ny = curr.y + dirs[i].dy;
+      if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS && !grid[ny][nx].visited) {
+        neighbors.push(dirs[i]);
+      }
+    }
+
+    if (neighbors.length > 0) {
+      const pick = neighbors[Math.floor(rng() * neighbors.length)];
+      const next = grid[curr.y + pick.dy][curr.x + pick.dx];
+      curr.walls[pick.w] = false;
+      next.walls[pick.opp] = false;
+      next.visited = true;
+      stack.push(next);
+    } else {
+      stack.pop();
+    }
+  }
+
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const cell = grid[y][x];
+      const wallCount = cell.walls.filter(Boolean).length;
+      if (wallCount >= 3) {
+        const candidates = new Array();
+        for (let i = 0; i < dirs.length; i++) {
+          const nx = x + dirs[i].dx;
+          const ny = y + dirs[i].dy;
+          if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS && cell.walls[dirs[i].w]) {
+            candidates.push(dirs[i]);
+          }
+        }
+        if (candidates.length > 0) {
+          const openDir = candidates[Math.floor(rng() * candidates.length)];
+          cell.walls[openDir.w] = false;
+          grid[y + openDir.dy][x + openDir.dx].walls[openDir.opp] = false;
+        }
+      }
+    }
+  }
+
+  grid[0][0].walls[3] = false;
+  grid[ROWS - 1][COLS - 1].walls[1] = false;
+  return grid;
+}
+
+function buildHypercube(alias) {
+  const mod16 = ((alias % 65536) + 65536) % 65536;
+  const comp16 = twosComplement16(alias);
+
+  document.getElementById('seed-info').innerHTML =
+    'Alias Input: <strong>' + alias + '</strong><br>' +
+    '16-Bit Wrapped (mod 65536): <strong style="color:#38bdf8;">' + mod16 + '</strong><br>' +
+    '16-Bit 2\'s Complement: <strong style="color:#ff453a;">' + comp16 + '</strong>';
+
+  cube = new Array();
+  for (let z = 0; z < LAYERS; z++) {
+    cube.push(generateBraidLayer(mod16, z));
+  }
+  player = { x: 0, y: 0, z: 0 };
+  visited = new Set(['0,0,0']);
+  updateHud();
+}
+
+function updateHud() {
+  document.getElementById('z-lbl').textContent = 'Layer Z: ' + player.z + ' / ' + (LAYERS - 1);
+  const linearId = player.z * (COLS * ROWS) + player.y * COLS + player.x;
+  document.getElementById('cell-id').textContent = linearId.toLocaleString();
+}
+
+// Draw Hooded Black/Green "Android" Tin-Can Character with Yellow Glow & Glowing Eyes
+function drawAndroidSprite(cx, cy, pulse) {
+  // 1. Warm Yellow Outer Radial Glow
+  const glowR = 22 + Math.sin(pulse) * 2.5;
+  const aura = ctx.createRadialGradient(cx, cy, 2, cx, cy, glowR);
+  aura.addColorStop(0, 'rgba(255, 225, 40, 0.85)');
+  aura.addColorStop(0.45, 'rgba(255, 195, 10, 0.35)');
+  aura.addColorStop(1, 'rgba(255, 180, 0, 0)');
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 2. Tin-Can Torso (Metallic Black-to-Green Gradient Cylinder)
+  const bodyGrad = ctx.createLinearGradient(cx - 7, cy - 4, cx + 7, cy + 8);
+  bodyGrad.addColorStop(0, '#0c0f12');
+  bodyGrad.addColorStop(0.45, '#198f3e');
+  bodyGrad.addColorStop(0.75, '#23ea57');
+  bodyGrad.addColorStop(1, '#09140d');
+  ctx.fillStyle = bodyGrad;
+  ctx.beginPath();
+  ctx.roundRect(cx - 6, cy - 1, 12, 9, 3);
+  ctx.fill();
+  ctx.strokeStyle = '#050709';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // 3. Dark Hoodie Cowl Over Head
+  const hoodGrad = ctx.createRadialGradient(cx - 2, cy - 6, 1, cx, cy - 4, 8);
+  hoodGrad.addColorStop(0, '#2a3038');
+  hoodGrad.addColorStop(0.65, '#101318');
+  hoodGrad.addColorStop(1, '#050608');
+  ctx.fillStyle = hoodGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy - 4, 7.2, Math.PI * 0.92, Math.PI * 2.08);
+  ctx.lineTo(cx + 6.5, cy + 1);
+  ctx.lineTo(cx - 6.5, cy + 1);
+  ctx.closePath();
+  ctx.fill();
+
+  // 4. Recessed Visor Face & Glowing Eyes
+  ctx.fillStyle = '#06090c';
+  ctx.beginPath();
+  ctx.roundRect(cx - 4.5, cy - 5.5, 9, 4.5, 2);
+  ctx.fill();
+
+  // Bright Glowing Emerald/Yellow Eyes
+  ctx.save();
+  ctx.shadowColor = '#ffd30a';
+  ctx.shadowBlur = 6;
+  ctx.fillStyle = '#a7ff83';
+  ctx.beginPath();
+  ctx.arc(cx - 2.1, cy - 3.3, 1.25, 0, Math.PI * 2);
+  ctx.arc(cx + 2.1, cy - 3.3, 1.25, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+let animTick = 0;
+function drawLayer() {
+  requestAnimationFrame(drawLayer);
+  animTick += 0.08;
+
+  // 1. Deep Cobalt-to-Navy Blue Gradient Passages
+  const bgGrad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+  bgGrad.addColorStop(0, '#0a1833');
+  bgGrad.addColorStop(0.5, '#102854');
+  bgGrad.addColorStop(1, '#071124');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const grid = cube[player.z];
+
+  // Subtle Passage Grid Depth Shading
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const px = MARGIN + x * CELL_PX;
+      const py = MARGIN + y * CELL_PX;
+
+      if (visited.has(x + ',' + y + ',' + player.z)) {
+        ctx.fillStyle = 'rgba(35, 234, 87, 0.10)';
+        ctx.fillRect(px + 1, py + 1, CELL_PX - 2, CELL_PX - 2);
+      }
+      if (cellNotes.has(x + ',' + y + ',' + player.z)) {
+ctx.fillStyle = 'rgba(255, 211, 10, 0.25)';
+ctx.fillRect(px + 2, py + 2, CELL_PX - 4, CELL_PX - 4);
+}
+}
+}
+// 2. 3D Crimson-to-Dark-Red Gradient Maze Walls with Depth Shadow
+const wallGrad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+wallGrad.addColorStop(0, '#ff4d42');
+wallGrad.addColorStop(0.5, '#d91e18');
+wallGrad.addColorStop(1, '#7a0909');
+ctx.save();
+ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+ctx.shadowBlur = 4;
+ctx.shadowOffsetX = 1.5;
+ctx.shadowOffsetY = 1.5;
+ctx.strokeStyle = wallGrad;
+ctx.lineWidth = 3.2;
+ctx.lineCap = 'round';
+for (let y = 0; y < ROWS; y++) {
+for (let x = 0; x < COLS; x++) {
+const cell = grid[y][x];
+const px = MARGIN + x * CELL_PX;
+const py = MARGIN + y * CELL_PX;
+if (cell.walls[0]) { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + CELL_PX, py); ctx.stroke(); }
+if (cell.walls[1]) { ctx.beginPath(); ctx.moveTo(px + CELL_PX, py); ctx.lineTo(px + CELL_PX, py + CELL_PX); ctx.stroke(); }
+if (cell.walls[2]) { ctx.beginPath(); ctx.moveTo(px, py + CELL_PX); ctx.lineTo(px + CELL_PX, py + CELL_PX); ctx.stroke(); }
+if (cell.walls[3]) { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, py + CELL_PX); ctx.stroke(); }
+}
+}
+ctx.restore();
+// Start Beacon (Emerald) & Exit Portal (Gold/Crimson)
+ctx.fillStyle = '#23ea57';
+ctx.beginPath();
+ctx.arc(MARGIN + CELL_PX * 0.5, MARGIN + CELL_PX * 0.5, 4.5, 0, Math.PI * 2);
+ctx.fill();
+const exX = MARGIN + (COLS - 0.5) * CELL_PX;
+const exY = MARGIN + (ROWS - 0.5) * CELL_PX;
+const exitGrad = ctx.createRadialGradient(exX, exY, 1, exX, exY, 8);
+exitGrad.addColorStop(0, '#ffd30a');
+exitGrad.addColorStop(1, '#ff3b30');
+ctx.fillStyle = exitGrad;
+ctx.beginPath();
+ctx.arc(exX, exY, 6.5, 0, Math.PI * 2);
+ctx.fill();
+// 3. Draw Playable Hooded Android Tin-Can Sprite with Yellow Glow
+const pCenterX = MARGIN + (player.x + 0.5) * CELL_PX;
+const pCenterY = MARGIN + (player.y + 0.5) * CELL_PX;
+drawAndroidSprite(pCenterX, pCenterY, animTick);
+}
+window.onkeydown = e => {
+if (document.activeElement.tagName === 'INPUT') return;
+const cell = cube[player.z][player.y][player.x];
+let moved = false;
+if ((e.key === 'ArrowUp' || e.key === 'w') && !cell.walls[0] && player.y > 0) { player.y--; moved = true; }
+if ((e.key === 'ArrowRight' || e.key === 'd') && !cell.walls[1] && player.x < COLS - 1) { player.x++; moved = true; }
+if ((e.key === 'ArrowDown' || e.key === 's') && !cell.walls[2] && player.y < ROWS - 1) { player.y++; moved = true; }
+if ((e.key === 'ArrowLeft' || e.key === 'a') && !cell.walls[3] && player.x > 0) { player.x--; moved = true; }
+if (moved) {
+e.preventDefault();
+visited.add(player.x + ',' + player.y + ',' + player.z);
+updateHud();
+}
+};
+document.getElementById('b-gen').onclick = () => {
+const val = parseInt(document.getElementById('seed-in').value, 10) || 600673;
+buildHypercube(val);
+};
+document.getElementById('b-twos').onclick = () => {
+const val = parseInt(document.getElementById('seed-in').value, 10) || 600673;
+const comp = twosComplement16(val);
+document.getElementById('seed-in').value = comp;
+buildHypercube(comp);
+};
+document.getElementById('b-61936').onclick = () => {
+document.getElementById('seed-in').value = 61936;
+buildHypercube(61936);
+};
+document.getElementById('b-zup').onclick = () => {
+if (player.z < LAYERS - 1) { player.z++; updateHud(); }
+};
+document.getElementById('b-zdown').onclick = () => {
+if (player.z > 0) { player.z--; updateHud(); }
+};
+document.getElementById('b-save-note').onclick = () => {
+const txt = document.getElementById('note-in').value.trim();
+if (!txt) return;
+const key = player.x + ',' + player.y + ',' + player.z;
+cellNotes.set(key, txt);
+document.getElementById('note-in').value = '';
+const log = document.getElementById('notes-log');
+log.innerHTML = '';
+cellNotes.forEach((v, k) => {
+const div = document.createElement('div');
+div.textContent = '[Cell ' + k + '] ' + v;
+log.appendChild(div);
+});
+};
+buildHypercube(600673);
+drawLayer();
+</script>
+</body>
+</html>
