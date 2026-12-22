@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>25×25×25 Braid Hypercube Maze — Red Walls, Blue Passages &amp; Android Sprite</title>
+<title>Android Braid Hypercube Maze — Arcade Edition</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -13,9 +13,10 @@
     padding: 16px;
     display: flex;
     justify-content: center;
+    user-select: none;
   }
   .layout {
-    max-width: 1020px;
+    max-width: 1040px;
     width: 100%;
     display: grid;
     grid-template-columns: auto 340px;
@@ -43,7 +44,8 @@
   }
   button { cursor: pointer; }
   button:hover { border-color: #23ea57; color: #23ea57; }
-  button.green { border-color: #23ea57; color: #23ea57; }
+  button.green { border-color: #23ea57; color: #23ea57; font-weight: bold; }
+  button.active { background: #23ea57; border-color: #23ea57; color: #070a10; font-weight: bold; }
 
   canvas {
     display: block;
@@ -51,6 +53,20 @@
     border-radius: 6px;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.75);
   }
+
+  .hud-strip {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin-bottom: 8px;
+    background: #090d16;
+    border: 1px solid #1e293b;
+    padding: 8px;
+    border-radius: 6px;
+    text-align: center;
+  }
+  .hud-lbl { font-size: 9px; color: #94a3b8; text-transform: uppercase; }
+  .hud-val { font-size: 14px; font-weight: bold; color: #ffd30a; margin-top: 2px; }
 
   .stat-box {
     background: #090d16;
@@ -62,7 +78,7 @@
     font-size: 11px;
   }
   .notes-log {
-    max-height: 150px;
+    max-height: 110px;
     overflow-y: auto;
     background: #090d16;
     border: 1px solid #1e293b;
@@ -71,26 +87,117 @@
     font-size: 11px;
     line-height: 1.45;
   }
+
+  /* Animated Landing & Rank / Game Over Popup Overlay */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 8, 15, 0.84);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+    animation: fadeIn 0.35s ease;
+  }
+  .modal-card {
+    background: linear-gradient(145deg, #131a29, #0b0f19);
+    border: 2px solid #23ea57;
+    box-shadow: 0 0 35px rgba(35, 234, 87, 0.25);
+    border-radius: 12px;
+    padding: 24px 28px;
+    max-width: 430px;
+    width: 92%;
+    text-align: center;
+    animation: popScale 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  }
+  .modal-card h2 {
+    color: #ffd30a;
+    font-size: 18px;
+    letter-spacing: 0.06em;
+    margin-bottom: 10px;
+    text-transform: uppercase;
+  }
+  .modal-card p {
+    color: #cbd5e1;
+    font-size: 12px;
+    line-height: 1.6;
+    margin-bottom: 14px;
+  }
+  .rank-badge {
+    font-size: 38px;
+    font-weight: bold;
+    color: #23ea57;
+    text-shadow: 0 0 16px rgba(35, 234, 87, 0.6);
+    margin: 8px 0;
+  }
+  .btn-start {
+    background: #23ea57;
+    color: #070a10;
+    border: none;
+    padding: 10px 22px;
+    font-size: 13px;
+    font-weight: bold;
+    border-radius: 6px;
+    cursor: pointer;
+    letter-spacing: 0.04em;
+  }
+  .btn-start:hover { background: #4ef57a; }
+
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes popScale { from { transform: scale(0.82); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 </style>
 </head>
 <body>
 
+<!-- Animated Landing Intro Popup -->
+<div class="modal-backdrop" id="intro-modal">
+  <div class="modal-card">
+    <h2>Android Braid Maze // 25×25×25</h2>
+    <p>
+      Guide the hooded Android bot from the top-left entrance to the bottom-right exit!<br>
+      • <strong>Collect Fruit</strong> along the blue corridors for bonus points<br>
+      • <strong>Fewer Boxes Used + Faster Time</strong> = Higher Rank (S, A, B, C)<br>
+      • Watch the <strong>180-second countdown</strong> before Game Over!
+    </p>
+    <button type="button" class="btn-start" id="b-start-game">START RUN (ARM TIMER &amp; AUDIO)</button>
+  </div>
+</div>
+
+<!-- Victory / Game Over Rank Popup -->
+<div class="modal-backdrop" id="end-modal" style="display:none;">
+  <div class="modal-card" id="end-card">
+    <h2 id="end-title">STAGE CLEAR!</h2>
+    <div class="rank-badge" id="end-rank">RANK S</div>
+    <p id="end-summary"></p>
+    <button type="button" class="btn-start" id="b-play-again">PLAY AGAIN</button>
+  </div>
+</div>
+
 <div class="layout">
   <div class="panel">
-    <h1>25×25×25 Braid Maze // Red Walls, Blue Passages &amp; Hooded Android</h1>
+    <h1>25×25×25 Braid Maze // Red Walls, Blue Passages &amp; Fruit Run</h1>
+
+    <div class="hud-strip">
+      <div><div class="hud-lbl">TIME LEFT</div><div class="hud-val" id="hud-time">180.0s</div></div>
+      <div><div class="hud-lbl">BOXES USED</div><div class="hud-val" id="hud-steps" style="color:#38bdf8;">1</div></div>
+      <div><div class="hud-lbl">FRUIT</div><div class="hud-val" id="hud-fruit" style="color:#ff453a;">0 / 12</div></div>
+      <div><div class="hud-lbl">SCORE</div><div class="hud-val" id="hud-score" style="color:#23ea57;">0</div></div>
+    </div>
+
     <canvas id="maze" width="620" height="620"></canvas>
   </div>
 
   <div class="panel">
-    <h1>1. Alias Seed &amp; 16-Bit Two's Complement</h1>
+    <h1>1. Alias Seed &amp; Audio Controls</h1>
     <div class="row">
-      <label for="seed-in">Alias Seed:</label>
-      <input type="number" id="seed-in" value="600673" style="width:105px;">
-      <button type="button" id="b-gen" class="green">Build Maze</button>
+      <label for="seed-in">Seed:</label>
+      <input type="number" id="seed-in" value="600673" style="width:95px;">
+      <button type="button" id="b-gen" class="green">New Run</button>
+      <button type="button" id="b-sound" class="active">SFX: ON</button>
     </div>
     <div class="row">
-      <button type="button" id="b-twos">Apply 2's Complement (65536)</button>
-      <button type="button" id="b-61936">Use 61936</button>
+      <button type="button" id="b-twos">2's Complement (65536)</button>
+      <button type="button" id="b-61936">Seed 61936</button>
     </div>
     <div class="stat-box" id="seed-info"></div>
 
@@ -102,16 +209,15 @@
     </div>
     <div class="stat-box">
       • <strong>Controls:</strong> Arrow Keys / WASD<br>
-      • <strong>Theme:</strong> Crimson 3D walls, deep cobalt passages, hooded black/green bot with yellow aura<br>
       • <strong>Linear Cell ID:</strong> <span id="cell-id" style="color:#23ea57;">0</span> / 15,624
     </div>
 
-    <h1>3. Write Message Inside Current Cell</h1>
+    <h1>3. Write Note in Current Cell</h1>
     <div class="row">
-      <input type="text" id="note-in" placeholder="Write message at current (X,Y,Z)..." style="flex:1;">
+      <input type="text" id="note-in" placeholder="Leave note at (X,Y,Z)..." style="flex:1;">
       <button type="button" id="b-save-note" class="green">Write</button>
     </div>
-    <div class="notes-log" id="notes-log">Move with Arrow Keys and write notes inside any cell...</div>
+    <div class="notes-log" id="notes-log">Collect animated cherries, apples, and golden berries for +250 pts each!</div>
   </div>
 </div>
 
@@ -121,15 +227,77 @@ const ROWS = 25;
 const LAYERS = 25;
 const CELL_PX = 24;
 const MARGIN = 10;
+const MAX_TIME = 180.0;
 
 const canvas = document.getElementById('maze');
 const ctx = canvas.getContext('2d');
 
 let player = { x: 0, y: 0, z: 0 };
 let visited = new Set(['0,0,0']);
+let boxesUsed = 1;
+let fruitCollected = 0;
+let score = 0;
+let timeLeft = MAX_TIME;
+let gameActive = false;
+let soundOn = true;
+let lastFrameTime = performance.now();
+
 const cellNotes = new Map();
+const fruits = new Map(); // Key: "x,y,z" -> { type: 0..2 }
 let cube = new Array();
 
+// =========================================================================
+// 1. SYNTHESIZED RETRO WEB AUDIO SFX (Move Step, Bump, Fruit Pickup, Win/Over)
+// =========================================================================
+let audioCtx = null;
+function initAudio() {
+  if (!audioCtx) {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (AudioContextClass) audioCtx = new AudioContextClass();
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function playTone(freqStart, freqEnd, duration, type = 'sine', vol = 0.08) {
+  if (!soundOn || !audioCtx) return;
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freqStart, now);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+
+  gain.gain.setValueAtTime(vol, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start(now);
+  osc.stop(now + duration);
+}
+
+function sfxStep()  { playTone(320, 440, 0.055, 'triangle', 0.06); }
+function sfxBump()  { playTone(120, 75,  0.08,  'sawtooth', 0.05); }
+function sfxFruit() {
+  playTone(587.33, 880, 0.09, 'sine', 0.11);
+  setTimeout(() => playTone(880, 1174.66, 0.14, 'sine', 0.11), 75);
+}
+function sfxWin() {
+  const notes = new Array(523.25, 659.25, 783.99, 1046.50);
+  for (let i = 0; i < notes.length; i++) {
+    setTimeout(() => playTone(notes[i], notes[i] * 1.02, 0.18, 'triangle', 0.12), i * 110);
+  }
+}
+function sfxGameOver() {
+  const notes = new Array(330, 277.18, 220, 146.83);
+  for (let i = 0; i < notes.length; i++) {
+    setTimeout(() => playTone(notes[i], notes[i] * 0.92, 0.22, 'sawtooth', 0.09), i * 140);
+  }
+}
+
+// =========================================================================
+// 2. SEEDED BRAID HYPERCUBE & FRUIT PLACEMENT
+// =========================================================================
 function makeRng(seed16) {
   let s = (seed16 & 0xFFFF) || 1;
   return function() {
@@ -146,190 +314,297 @@ function twosComplement16(n) {
 function generateBraidLayer(seed16, zIndex) {
   const rng = makeRng((seed16 + zIndex * 7919) & 0xFFFF);
   const grid = new Array();
-  for (let y = 0; y < ROWS; y++) {
-    const row = new Array();
-    for (let x = 0; x < COLS; x++) {
-      row.push({ x: x, y: y, visited: false, walls: new Array(true, true, true, true) });
-    }
-    grid.push(row);
-  }
-
-  const stack = new Array();
-  const start = grid[0][0];
-  start.visited = true;
-  stack.push(start);
-
-  const dirs = new Array(
-    { dx: 0, dy: -1, w: 0, opp: 2 },
-    { dx: 1, dy:  0, w: 1, opp: 3 },
-    { dx: 0, dy:  1, w: 2, opp: 0 },
-    { dx: -1, dy: 0, w: 3, opp: 1 }
-  );
-
-  while (stack.length > 0) {
-    const curr = stack[stack.length - 1];
-    const neighbors = new Array();
-    for (let i = 0; i < dirs.length; i++) {
-      const nx = curr.x + dirs[i].dx;
-      const ny = curr.y + dirs[i].dy;
-      if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS && !grid[ny][nx].visited) {
-        neighbors.push(dirs[i]);
-      }
-    }
-
-    if (neighbors.length > 0) {
-      const pick = neighbors[Math.floor(rng() * neighbors.length)];
-      const next = grid[curr.y + pick.dy][curr.x + pick.dx];
-      curr.walls[pick.w] = false;
-      next.walls[pick.opp] = false;
-      next.visited = true;
-      stack.push(next);
-    } else {
-      stack.pop();
-    }
-  }
-
-  for (let y = 0; y < ROWS; y++) {
-    for (let x = 0; x < COLS; x++) {
-      const cell = grid[y][x];
-      const wallCount = cell.walls.filter(Boolean).length;
-      if (wallCount >= 3) {
-        const candidates = new Array();
-        for (let i = 0; i < dirs.length; i++) {
-          const nx = x + dirs[i].dx;
-          const ny = y + dirs[i].dy;
-          if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS && cell.walls[dirs[i].w]) {
-            candidates.push(dirs[i]);
-          }
-        }
-        if (candidates.length > 0) {
-          const openDir = candidates[Math.floor(rng() * candidates.length)];
-          cell.walls[openDir.w] = false;
-          grid[y + openDir.dy][x + openDir.dx].walls[openDir.opp] = false;
-        }
-      }
-    }
-  }
-
-  grid[0][0].walls[3] = false;
-  grid[ROWS - 1][COLS - 1].walls[1] = false;
-  return grid;
+for (let y = 0; y < ROWS; y++) {
+const row = new Array();
+for (let x = 0; x < COLS; x++) {
+row.push({ x: x, y: y, visited: false, walls: new Array(true, true, true, true) });
 }
-
-function buildHypercube(alias) {
-  const mod16 = ((alias % 65536) + 65536) % 65536;
-  const comp16 = twosComplement16(alias);
-
-  document.getElementById('seed-info').innerHTML =
-    'Alias Input: <strong>' + alias + '</strong><br>' +
-    '16-Bit Wrapped (mod 65536): <strong style="color:#38bdf8;">' + mod16 + '</strong><br>' +
-    '16-Bit 2\'s Complement: <strong style="color:#ff453a;">' + comp16 + '</strong>';
-
-  cube = new Array();
-  for (let z = 0; z < LAYERS; z++) {
-    cube.push(generateBraidLayer(mod16, z));
-  }
-  player = { x: 0, y: 0, z: 0 };
-  visited = new Set(['0,0,0']);
-  updateHud();
+grid.push(row);
 }
-
+const stack = new Array();
+const start = grid[0][0];
+start.visited = true;
+stack.push(start);
+const dirs = new Array(
+{ dx: 0, dy: -1, w: 0, opp: 2 },
+{ dx: 1, dy:  0, w: 1, opp: 3 },
+{ dx: 0, dy:  1, w: 2, opp: 0 },
+{ dx: -1, dy: 0, w: 3, opp: 1 }
+);
+while (stack.length > 0) {
+const curr = stack[stack.length - 1];
+const neighbors = new Array();
+for (let i = 0; i < dirs.length; i++) {
+const nx = curr.x + dirs[i].dx;
+const ny = curr.y + dirs[i].dy;
+if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS && !grid[ny][nx].visited) {
+neighbors.push(dirs[i]);
+}
+}
+if (neighbors.length > 0) {
+const pick = neighbors[Math.floor(rng() * neighbors.length)];
+const next = grid[curr.y + pick.dy][curr.x + pick.dx];
+curr.walls[pick.w] = false;
+next.walls[pick.opp] = false;
+next.visited = true;
+stack.push(next);
+} else {
+stack.pop();
+}
+}
+for (let y = 0; y < ROWS; y++) {
+for (let x = 0; x < COLS; x++) {
+const cell = grid[y][x];
+const wallCount = cell.walls.filter(Boolean).length;
+if (wallCount >= 3) {
+const candidates = new Array();
+for (let i = 0; i < dirs.length; i++) {
+const nx = x + dirs[i].dx;
+const ny = y + dirs[i].dy;
+if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS && cell.walls[dirs[i].w]) {
+candidates.push(dirs[i]);
+}
+}
+if (candidates.length > 0) {
+const openDir = candidates[Math.floor(rng() * candidates.length)];
+cell.walls[openDir.w] = false;
+grid[y + openDir.dy][x + openDir.dx].walls[openDir.opp] = false;
+}
+}
+}
+}
+grid[0][0].walls[3] = false;
+grid[ROWS - 1][COLS - 1].walls[1] = false;
+return grid;
+}
+function populateFruits(seed16) {
+fruits.clear();
+const rng = makeRng(seed16 ^ 0x5A5A);
+let placed = 0;
+while (placed < 12) {
+const fx = Math.floor(rng() * COLS);
+const fy = Math.floor(rng() * ROWS);
+if ((fx === 0 && fy === 0) || (fx === COLS - 1 && fy === ROWS - 1)) continue;
+const key = fx + ',' + fy + ',0';
+if (!fruits.has(key)) {
+fruits.set(key, { type: placed % 3 }); // 0: Cherry, 1: Golden Berry, 2: Emerald Apple
+placed++;
+}
+}
+}
+function buildHypercube(alias, startImmediately = false) {
+const mod16 = ((alias % 65536) + 65536) % 65536;
+const comp16 = twosComplement16(alias);
+document.getElementById('seed-info').innerHTML =
+'Alias: ' + alias + ' | 16-Bit: ' + mod16 + '
+' +
+'2's Complement: ' + comp16 + '';
+cube = new Array();
+for (let z = 0; z < LAYERS; z++) {
+cube.push(generateBraidLayer(mod16, z));
+}
+populateFruits(mod16);
+player = { x: 0, y: 0, z: 0 };
+visited = new Set(['0,0,0']);
+boxesUsed = 1;
+fruitCollected = 0;
+score = 0;
+timeLeft = MAX_TIME;
+gameActive = startImmediately;
+updateHud();
+}
 function updateHud() {
-  document.getElementById('z-lbl').textContent = 'Layer Z: ' + player.z + ' / ' + (LAYERS - 1);
-  const linearId = player.z * (COLS * ROWS) + player.y * COLS + player.x;
-  document.getElementById('cell-id').textContent = linearId.toLocaleString();
+document.getElementById('z-lbl').textContent = 'Layer Z: ' + player.z + ' / ' + (LAYERS - 1);
+const linearId = player.z * (COLS * ROWS) + player.y * COLS + player.x;
+document.getElementById('cell-id').textContent = linearId.toLocaleString();
+document.getElementById('hud-steps').textContent = boxesUsed;
+document.getElementById('hud-fruit').textContent = fruitCollected + ' / 12';
+document.getElementById('hud-score').textContent = score.toLocaleString();
 }
-
-// Draw Hooded Black/Green "Android" Tin-Can Character with Yellow Glow & Glowing Eyes
-function drawAndroidSprite(cx, cy, pulse) {
-  // 1. Warm Yellow Outer Radial Glow
-  const glowR = 22 + Math.sin(pulse) * 2.5;
-  const aura = ctx.createRadialGradient(cx, cy, 2, cx, cy, glowR);
-  aura.addColorStop(0, 'rgba(255, 225, 40, 0.85)');
-  aura.addColorStop(0.45, 'rgba(255, 195, 10, 0.35)');
-  aura.addColorStop(1, 'rgba(255, 180, 0, 0)');
-  ctx.fillStyle = aura;
-  ctx.beginPath();
-  ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 2. Tin-Can Torso (Metallic Black-to-Green Gradient Cylinder)
-  const bodyGrad = ctx.createLinearGradient(cx - 7, cy - 4, cx + 7, cy + 8);
-  bodyGrad.addColorStop(0, '#0c0f12');
-  bodyGrad.addColorStop(0.45, '#198f3e');
-  bodyGrad.addColorStop(0.75, '#23ea57');
-  bodyGrad.addColorStop(1, '#09140d');
-  ctx.fillStyle = bodyGrad;
-  ctx.beginPath();
-  ctx.roundRect(cx - 6, cy - 1, 12, 9, 3);
-  ctx.fill();
-  ctx.strokeStyle = '#050709';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-
-  // 3. Dark Hoodie Cowl Over Head
-  const hoodGrad = ctx.createRadialGradient(cx - 2, cy - 6, 1, cx, cy - 4, 8);
-  hoodGrad.addColorStop(0, '#2a3038');
-  hoodGrad.addColorStop(0.65, '#101318');
-  hoodGrad.addColorStop(1, '#050608');
-  ctx.fillStyle = hoodGrad;
-  ctx.beginPath();
-  ctx.arc(cx, cy - 4, 7.2, Math.PI * 0.92, Math.PI * 2.08);
-  ctx.lineTo(cx + 6.5, cy + 1);
-  ctx.lineTo(cx - 6.5, cy + 1);
-  ctx.closePath();
-  ctx.fill();
-
-  // 4. Recessed Visor Face & Glowing Eyes
-  ctx.fillStyle = '#06090c';
-  ctx.beginPath();
-  ctx.roundRect(cx - 4.5, cy - 5.5, 9, 4.5, 2);
-  ctx.fill();
-
-  // Bright Glowing Emerald/Yellow Eyes
-  ctx.save();
-  ctx.shadowColor = '#ffd30a';
-  ctx.shadowBlur = 6;
-  ctx.fillStyle = '#a7ff83';
-  ctx.beginPath();
-  ctx.arc(cx - 2.1, cy - 3.3, 1.25, 0, Math.PI * 2);
-  ctx.arc(cx + 2.1, cy - 3.3, 1.25, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+function finishGame(won) {
+gameActive = false;
+const modal = document.getElementById('end-modal');
+const card = document.getElementById('end-card');
+const titleEl = document.getElementById('end-title');
+const rankEl = document.getElementById('end-rank');
+const sumEl = document.getElementById('end-summary');
+if (won) {
+sfxWin();
+const timeBonus = Math.round(timeLeft * 15);
+const efficiencyBonus = Math.max(0, (250 - boxesUsed) * 10);
+const finalScore = score + timeBonus + efficiencyBonus;
+document.getElementById('hud-score').textContent = finalScore.toLocaleString();
+let rank = 'RANK C';
+if (boxesUsed <= 85 && timeLeft >= 110) rank = 'RANK S';
+else if (boxesUsed <= 125 && timeLeft >= 75) rank = 'RANK A';
+else if (boxesUsed <= 180) rank = 'RANK B';
+card.style.borderColor = '#23ea57';
+titleEl.textContent = 'EXIT REACHED!';
+titleEl.style.color = '#23ea57';
+rankEl.textContent = rank;
+rankEl.style.color = '#ffd30a';
+sumEl.innerHTML =
+'Boxes Used: ' + boxesUsed + ' | Fruit: ' + fruitCollected + '/12
+' +
+'Time Remaining: ' + timeLeft.toFixed(1) + 's
+' +
+'Final Score: ' + finalScore.toLocaleString() + ' pts';
+} else {
+sfxGameOver();
+card.style.borderColor = '#ff453a';
+titleEl.textContent = 'GAME OVER — TIME EXPIRED';
+titleEl.style.color = '#ff453a';
+rankEl.textContent = 'RANK F';
+rankEl.style.color = '#ff453a';
+sumEl.innerHTML =
+'Boxes Explored: ' + boxesUsed + ' | Fruit: ' + fruitCollected + '/12
+' +
+'Score: ' + score.toLocaleString() + ' pts';
 }
-
+modal.style.display = 'flex';
+}
+// =========================================================================
+// 3. ANIMATED GIF-STYLE STEP-SEQUENCE FRUIT & HOODED ANDROID SPRITES
+// =========================================================================
+function drawAnimatedFruit(cx, cy, type, tick) {
+// 4-frame bobbing & pulse step sequence
+const frame = Math.floor(tick * 6) % 4;
+const bobY = (frame === 1 ? -1.8 : (frame === 3 ? 1.5 : 0));
+const scalePulse = (frame === 2) ? 1.15 : 1.0;
+ctx.save();
+ctx.translate(cx, cy + bobY);
+ctx.scale(scalePulse, scalePulse);
+// Yellow highlight ring
+ctx.strokeStyle = 'rgba(255, 211, 10, 0.55)';
+ctx.lineWidth = 1.2;
+ctx.beginPath();
+ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+ctx.stroke();
+if (type === 0) {
+// Twin Cherries
+ctx.strokeStyle = '#23ea57';
+ctx.lineWidth = 1.4;
+ctx.beginPath();
+ctx.moveTo(-2, 2); ctx.quadraticCurveTo(0, -5, 3, -6);
+ctx.moveTo(3, 3);  ctx.quadraticCurveTo(2, -3, 3, -6);
+ctx.stroke();
+ctx.fillStyle = '#ff2d55';
+ctx.beginPath();
+ctx.arc(-2.5, 2.5, 2.8, 0, Math.PI * 2);
+ctx.arc(3.0, 3.0, 2.8, 0, Math.PI * 2);
+ctx.fill();
+} else if (type === 1) {
+// Golden Berry
+ctx.fillStyle = '#ffd30a';
+ctx.beginPath();
+ctx.arc(0, 1, 4.5, 0, Math.PI * 2);
+ctx.fill();
+ctx.fillStyle = '#23ea57';
+ctx.fillRect(-2, -5, 4, 2);
+} else {
+// Emerald Apple
+ctx.fillStyle = '#23ea57';
+ctx.beginPath();
+ctx.arc(0, 1, 4.5, 0, Math.PI * 2);
+ctx.fill();
+ctx.fillStyle = '#ffd30a';
+ctx.fillRect(-0.8, -5.5, 1.6, 3);
+}
+ctx.restore();
+}
+function drawAndroidSprite(cx, cy, tick) {
+const stepFrame = Math.floor(tick * 8) % 2;
+const walkBob = stepFrame === 0 ? -0.8 : 0.8;
+// Warm Yellow Outer Glow
+const glowR = 22 + Math.sin(tick * 4) * 2.5;
+const aura = ctx.createRadialGradient(cx, cy, 2, cx, cy, glowR);
+aura.addColorStop(0, 'rgba(255, 225, 40, 0.88)');
+aura.addColorStop(0.45, 'rgba(255, 195, 10, 0.35)');
+aura.addColorStop(1, 'rgba(255, 180, 0, 0)');
+ctx.fillStyle = aura;
+ctx.beginPath();
+ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
+ctx.fill();
+const py = cy + walkBob;
+// Black/Green Tin-Can Torso
+const bodyGrad = ctx.createLinearGradient(cx - 7, py - 4, cx + 7, py + 8);
+bodyGrad.addColorStop(0, '#0c0f12');
+bodyGrad.addColorStop(0.45, '#198f3e');
+bodyGrad.addColorStop(0.75, '#23ea57');
+bodyGrad.addColorStop(1, '#09140d');
+ctx.fillStyle = bodyGrad;
+ctx.beginPath();
+ctx.roundRect(cx - 6, py - 1, 12, 9, 3);
+ctx.fill();
+// Dark Hoodie Cowl
+const hoodGrad = ctx.createRadialGradient(cx - 2, py - 6, 1, cx, py - 4, 8);
+hoodGrad.addColorStop(0, '#2a3038');
+hoodGrad.addColorStop(0.65, '#101318');
+hoodGrad.addColorStop(1, '#050608');
+ctx.fillStyle = hoodGrad;
+ctx.beginPath();
+ctx.arc(cx, py - 4, 7.2, Math.PI * 0.92, Math.PI * 2.08);
+ctx.lineTo(cx + 6.5, py + 1);
+ctx.lineTo(cx - 6.5, py + 1);
+ctx.closePath();
+ctx.fill();
+// Visor & Glowing Eyes
+ctx.fillStyle = '#06090c';
+ctx.beginPath();
+ctx.roundRect(cx - 4.5, py - 5.5, 9, 4.5, 2);
+ctx.fill();
+ctx.save();
+ctx.shadowColor = '#ffd30a';
+ctx.shadowBlur = 6;
+ctx.fillStyle = '#a7ff83';
+ctx.beginPath();
+ctx.arc(cx - 2.1, py - 3.3, 1.25, 0, Math.PI * 2);
+ctx.arc(cx + 2.1, py - 3.3, 1.25, 0, Math.PI * 2);
+ctx.fill();
+ctx.restore();
+}
 let animTick = 0;
-function drawLayer() {
-  requestAnimationFrame(drawLayer);
-  animTick += 0.08;
-
-  // 1. Deep Cobalt-to-Navy Blue Gradient Passages
-  const bgGrad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
-  bgGrad.addColorStop(0, '#0a1833');
-  bgGrad.addColorStop(0.5, '#102854');
-  bgGrad.addColorStop(1, '#071124');
-  ctx.fillStyle = bgGrad;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  const grid = cube[player.z];
-
-  // Subtle Passage Grid Depth Shading
-  for (let y = 0; y < ROWS; y++) {
-    for (let x = 0; x < COLS; x++) {
-      const px = MARGIN + x * CELL_PX;
-      const py = MARGIN + y * CELL_PX;
-
-      if (visited.has(x + ',' + y + ',' + player.z)) {
-        ctx.fillStyle = 'rgba(35, 234, 87, 0.10)';
-        ctx.fillRect(px + 1, py + 1, CELL_PX - 2, CELL_PX - 2);
-      }
-      if (cellNotes.has(x + ',' + y + ',' + player.z)) {
+function loop(now) {
+requestAnimationFrame(loop);
+const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
+lastFrameTime = now;
+animTick += dt;
+if (gameActive) {
+timeLeft = Math.max(0, timeLeft - dt);
+const tEl = document.getElementById('hud-time');
+tEl.textContent = timeLeft.toFixed(1) + 's';
+tEl.style.color = timeLeft <= 20 ? '#ff453a' : '#ffd30a';
+if (timeLeft <= 0) {
+finishGame(false);
+}
+}
+// Deep Blue Gradient Passages
+const bgGrad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+bgGrad.addColorStop(0, '#0a1833');
+bgGrad.addColorStop(0.5, '#102854');
+bgGrad.addColorStop(1, '#071124');
+ctx.fillStyle = bgGrad;
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+const grid = cube[player.z];
+for (let y = 0; y < ROWS; y++) {
+for (let x = 0; x < COLS; x++) {
+const px = MARGIN + x * CELL_PX;
+const py = MARGIN + y * CELL_PX;
+const key = x + ',' + y + ',' + player.z;
+if (visited.has(key)) {
+ctx.fillStyle = 'rgba(35, 234, 87, 0.11)';
+ctx.fillRect(px + 1, py + 1, CELL_PX - 2, CELL_PX - 2);
+}
+if (cellNotes.has(key)) {
 ctx.fillStyle = 'rgba(255, 211, 10, 0.25)';
 ctx.fillRect(px + 2, py + 2, CELL_PX - 4, CELL_PX - 4);
 }
+if (fruits.has(key)) {
+drawAnimatedFruit(px + CELL_PX * 0.5, py + CELL_PX * 0.5, fruits.get(key).type, animTick);
 }
 }
-// 2. 3D Crimson-to-Dark-Red Gradient Maze Walls with Depth Shadow
+}
+// 3D Crimson Red Gradient Walls
 const wallGrad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
 wallGrad.addColorStop(0, '#ff4d42');
 wallGrad.addColorStop(0.5, '#d91e18');
@@ -354,52 +629,95 @@ if (cell.walls[3]) { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, py + CE
 }
 }
 ctx.restore();
-// Start Beacon (Emerald) & Exit Portal (Gold/Crimson)
-ctx.fillStyle = '#23ea57';
-ctx.beginPath();
-ctx.arc(MARGIN + CELL_PX * 0.5, MARGIN + CELL_PX * 0.5, 4.5, 0, Math.PI * 2);
-ctx.fill();
+// Exit Portal (Bottom Right)
 const exX = MARGIN + (COLS - 0.5) * CELL_PX;
 const exY = MARGIN + (ROWS - 0.5) * CELL_PX;
-const exitGrad = ctx.createRadialGradient(exX, exY, 1, exX, exY, 8);
+const exitGrad = ctx.createRadialGradient(exX, exY, 1, exX, exY, 9);
 exitGrad.addColorStop(0, '#ffd30a');
 exitGrad.addColorStop(1, '#ff3b30');
 ctx.fillStyle = exitGrad;
 ctx.beginPath();
-ctx.arc(exX, exY, 6.5, 0, Math.PI * 2);
+ctx.arc(exX, exY, 7, 0, Math.PI * 2);
 ctx.fill();
-// 3. Draw Playable Hooded Android Tin-Can Sprite with Yellow Glow
-const pCenterX = MARGIN + (player.x + 0.5) * CELL_PX;
-const pCenterY = MARGIN + (player.y + 0.5) * CELL_PX;
-drawAndroidSprite(pCenterX, pCenterY, animTick);
+// Hooded Android Player
+drawAndroidSprite(MARGIN + (player.x + 0.5) * CELL_PX, MARGIN + (player.y + 0.5) * CELL_PX, animTick);
 }
 window.onkeydown = e => {
-if (document.activeElement.tagName === 'INPUT') return;
+if (!gameActive || document.activeElement.tagName === 'INPUT') return;
 const cell = cube[player.z][player.y][player.x];
 let moved = false;
-if ((e.key === 'ArrowUp' || e.key === 'w') && !cell.walls[0] && player.y > 0) { player.y--; moved = true; }
-if ((e.key === 'ArrowRight' || e.key === 'd') && !cell.walls[1] && player.x < COLS - 1) { player.x++; moved = true; }
-if ((e.key === 'ArrowDown' || e.key === 's') && !cell.walls[2] && player.y < ROWS - 1) { player.y++; moved = true; }
-if ((e.key === 'ArrowLeft' || e.key === 'a') && !cell.walls[3] && player.x > 0) { player.x--; moved = true; }
-if (moved) {
+let blocked = false;
+if (e.key === 'ArrowUp' || e.key === 'w') {
 e.preventDefault();
-visited.add(player.x + ',' + player.y + ',' + player.z);
+if (!cell.walls[0] && player.y > 0) { player.y--; moved = true; } else blocked = true;
+} else if (e.key === 'ArrowRight' || e.key === 'd') {
+e.preventDefault();
+if (!cell.walls[1] && player.x < COLS - 1) { player.x++; moved = true; } else blocked = true;
+} else if (e.key === 'ArrowDown' || e.key === 's') {
+e.preventDefault();
+if (!cell.walls[2] && player.y < ROWS - 1) { player.y++; moved = true; } else blocked = true;
+} else if (e.key === 'ArrowLeft' || e.key === 'a') {
+e.preventDefault();
+if (!cell.walls[3] && player.x > 0) { player.x--; moved = true; } else blocked = true;
+}
+if (blocked) {
+sfxBump();
+return;
+}
+if (moved) {
+sfxStep();
+boxesUsed++;
+const key = player.x + ',' + player.y + ',' + player.z;
+visited.add(key);
+if (fruits.has(key)) {
+fruits.delete(key);
+fruitCollected++;
+score += 250;
+sfxFruit();
+}
 updateHud();
+// Check Exit Reached (24, 24 on Layer 0)
+if (player.x === COLS - 1 && player.y === ROWS - 1 && player.z === 0) {
+finishGame(true);
+}
 }
 };
-document.getElementById('b-gen').onclick = () => {
+// UI Buttons
+document.getElementById('b-start-game').onclick = () => {
+initAudio();
+document.getElementById('intro-modal').style.display = 'none';
+gameActive = true;
+lastFrameTime = performance.now();
+sfxStep();
+};
+document.getElementById('b-play-again').onclick = () => {
+initAudio();
+document.getElementById('end-modal').style.display = 'none';
 const val = parseInt(document.getElementById('seed-in').value, 10) || 600673;
-buildHypercube(val);
+buildHypercube(val, true);
+lastFrameTime = performance.now();
+};
+document.getElementById('b-gen').onclick = () => {
+initAudio();
+const val = parseInt(document.getElementById('seed-in').value, 10) || 600673;
+buildHypercube(val, true);
 };
 document.getElementById('b-twos').onclick = () => {
+initAudio();
 const val = parseInt(document.getElementById('seed-in').value, 10) || 600673;
 const comp = twosComplement16(val);
 document.getElementById('seed-in').value = comp;
-buildHypercube(comp);
+buildHypercube(comp, true);
 };
 document.getElementById('b-61936').onclick = () => {
+initAudio();
 document.getElementById('seed-in').value = 61936;
-buildHypercube(61936);
+buildHypercube(61936, true);
+};
+document.getElementById('b-sound').onclick = e => {
+soundOn = !soundOn;
+e.target.classList.toggle('active', soundOn);
+e.target.textContent = 'SFX: ' + (soundOn ? 'ON' : 'OFF');
 };
 document.getElementById('b-zup').onclick = () => {
 if (player.z < LAYERS - 1) { player.z++; updateHud(); }
@@ -421,8 +739,8 @@ div.textContent = '[Cell ' + k + '] ' + v;
 log.appendChild(div);
 });
 };
-buildHypercube(600673);
-drawLayer();
+buildHypercube(600673, false);
+requestAnimationFrame(loop);
 </script>
 </body>
 </html>
