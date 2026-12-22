@@ -43,12 +43,12 @@
   #expr-line::-webkit-scrollbar { display: none; }
 
   .blink-cursor {
-    display: inline-block;
-    color: #5b8def;
-    font-weight: 300;
-    margin-right: 2px;
-    animation: cursorBlink 1s steps(1, end) infinite;
-  }
+  display: inline-block;
+  color: #5b8def;
+  font-weight: 300;
+  margin-left: 2px;
+  animation: cursorBlink 1s steps(1, end) infinite;
+}
   @keyframes cursorBlink {
     0%, 49% { opacity: 1; }
     50%, 100% { opacity: 0; }
@@ -114,7 +114,7 @@
 <body>
 
 <div id="display-wrap">
-  <div id="expr-line"><span class="blink-cursor">|</span><span id="expr-text">0</span></div>
+  <div id="expr-line"><span id="expr-text">0</span><span class="blink-cursor">|</span></div>
   <div id="res-line"></div>
 </div>
 
